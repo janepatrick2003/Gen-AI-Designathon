@@ -1,0 +1,6 @@
+{
+  "name": "Meridian Dispatch",
+  "description": "Transit and aviation disruption detection, impact analysis, recovery planning, and traveler notification console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
