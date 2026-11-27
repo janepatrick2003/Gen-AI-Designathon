@@ -17,6 +17,7 @@ import type {
   NotificationRecord,
   RecoveryOption,
 } from '../types/operations';
+import { HoloCard3D } from './HoloCard3D';
 
 interface ApprovalAndNotifyViewProps {
   event: FeedEvent;
@@ -73,7 +74,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
   if (!selectedOption) {
     return (
-      <div className="glass-panel rounded-xl p-12 text-center max-w-xl mx-auto mt-8">
+      <HoloCard3D intensity="normal" className="p-12 text-center max-w-xl mx-auto mt-8">
         <h2 className="text-lg font-semibold text-white">
           No Recovery Plan Selected Yet
         </h2>
@@ -88,7 +89,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
           <ArrowLeft className="w-4 h-4" />
           <span>Choose Recovery Option</span>
         </button>
-      </div>
+      </HoloCard3D>
     );
   }
 
@@ -132,7 +133,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
             04. Controller Approval & Real Traveler Notifications
           </h1>
           <p className="mt-1 text-sm text-slate-400 max-w-2xl">
-            Authorize <span className="font-mono text-sky-300">{event.id}</span> in SQLite. Verified real traveler contacts receive exactly one external message (SMTP Email, Twilio SMS, or Push Webhook), with duplicate sends automatically blocked.
+            Authorize <span className="font-mono text-sky-300">{event.id}</span>. Verified real traveler contacts receive exactly one external message via Email, SMS, or Mobile Push, with duplicate sends automatically blocked.
           </p>
         </div>
 
@@ -150,44 +151,45 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
       {/* Controller Approval Card */}
       {!approvalRecord ? (
-        <form
-          onSubmit={handleConfirmApproval}
-          className="glass-panel rounded-xl p-6 space-y-6"
-        >
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-5 border-b border-white/10">
-            <div>
-              <div className="text-xs text-slate-400">
-                Pending Controller Sign-Off · {selectedOption.label} ({selectedOption.strategyType})
+        <HoloCard3D intensity="subtle" className="p-6">
+          <form
+            onSubmit={handleConfirmApproval}
+            className="space-y-6"
+          >
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-5 border-b border-white/10">
+              <div>
+                <div className="text-xs text-slate-400">
+                  Pending Controller Sign-Off · {selectedOption.label} ({selectedOption.strategyType})
+                </div>
+                <h2 className="mt-1 text-lg font-semibold text-white">
+                  {selectedOption.title}
+                </h2>
+                <p className="mt-1 text-sm text-slate-300 max-w-3xl">
+                  {selectedOption.summary}
+                </p>
               </div>
-              <h2 className="mt-1 text-lg font-semibold text-white">
-                {selectedOption.title}
-              </h2>
-              <p className="mt-1 text-sm text-slate-300 max-w-3xl">
-                {selectedOption.summary}
-              </p>
-            </div>
 
-            <div className="grid grid-cols-3 gap-6 shrink-0 text-xs">
-              <div>
-                <div className="text-slate-400">Confidence</div>
-                <div className="mt-0.5 text-base font-mono font-semibold text-sky-300 tabular-nums">
-                  {selectedOption.confidence.overall}%
+              <div className="grid grid-cols-3 gap-3 shrink-0 text-xs">
+                <div className="tile-3d rounded-lg px-3 py-2">
+                  <div className="text-slate-400">Confidence</div>
+                  <div className="mt-0.5 text-base font-mono font-semibold text-sky-300 tabular-nums">
+                    {selectedOption.confidence.overall}%
+                  </div>
                 </div>
-              </div>
-              <div>
-                <div className="text-slate-400">Est. Cost</div>
-                <div className="mt-0.5 text-base font-mono font-semibold text-white tabular-nums">
-                  ${selectedOption.tradeOffs.netCostUsd.toLocaleString()}
+                <div className="tile-3d rounded-lg px-3 py-2">
+                  <div className="text-slate-400">Est. Cost</div>
+                  <div className="mt-0.5 text-base font-mono font-semibold text-white tabular-nums">
+                    ${selectedOption.tradeOffs.netCostUsd.toLocaleString()}
+                  </div>
                 </div>
-              </div>
-              <div>
-                <div className="text-slate-400">Avg Delay</div>
-                <div className="mt-0.5 text-base font-mono font-semibold text-white tabular-nums">
-                  +{selectedOption.tradeOffs.avgDelayMin}m
+                <div className="tile-3d rounded-lg px-3 py-2">
+                  <div className="text-slate-400">Avg Delay</div>
+                  <div className="mt-0.5 text-base font-mono font-semibold text-white tabular-nums">
+                    +{selectedOption.tradeOffs.avgDelayMin}m
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: Required Pre-Dispatch Checklist */}
@@ -201,7 +203,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
               </p>
 
               <div className="space-y-2.5 pt-1">
-                <label className="flex items-start gap-3 p-3 bg-black/25 border border-white/10 rounded-lg cursor-pointer hover:bg-white/[0.05] transition-colors">
+                <label className="tile-3d flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors">
                   <input
                     type="checkbox"
                     checked={slotCleared}
@@ -218,7 +220,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 p-3 bg-black/25 border border-white/10 rounded-lg cursor-pointer hover:bg-white/[0.05] transition-colors">
+                <label className="tile-3d flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors">
                   <input
                     type="checkbox"
                     checked={crewVerified}
@@ -235,7 +237,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 p-3 bg-black/25 border border-white/10 rounded-lg cursor-pointer hover:bg-white/[0.05] transition-colors">
+                <label className="tile-3d flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-colors">
                   <input
                     type="checkbox"
                     checked={stationReady}
@@ -305,19 +307,20 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   <span>{isSubmitting ? 'Dispatching...' : 'Approve & Send Notifications'}</span>
                 </button>
               </div>
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        </HoloCard3D>
       ) : (
         <>
           {/* Approved Plan Receipt */}
-          <div className="glass-panel rounded-xl p-5">
+          <HoloCard3D intensity="normal" className="p-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    Recovery Plan Approved & Persisted — {approvalRecord.optionTitle}
+                    Recovery Plan Approved & Recorded — {approvalRecord.optionTitle}
                   </div>
                   <div className="mt-1 text-xs text-slate-300">
                     Authorized by{' '}
@@ -328,20 +331,20 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-6 text-xs shrink-0">
-                <div>
+              <div className="flex items-center gap-3 text-xs shrink-0">
+                <div className="tile-3d rounded-lg px-3 py-2">
                   <div className="text-slate-400">Real Sent Once</div>
                   <div className="font-mono font-semibold text-emerald-400 tabular-nums">
                     {realSentCount}
                   </div>
                 </div>
-                <div>
+                <div className="tile-3d rounded-lg px-3 py-2">
                   <div className="text-slate-400">Roster Simulated</div>
                   <div className="font-mono font-semibold text-slate-300 tabular-nums">
                     {simulatedCount}
                   </div>
                 </div>
-                <div>
+                <div className="tile-3d rounded-lg px-3 py-2">
                   <div className="text-slate-400">Total Records</div>
                   <div className="font-mono font-semibold text-white tabular-nums">
                     {notifications.length}
@@ -349,10 +352,10 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </div>
               </div>
             </div>
-          </div>
+          </HoloCard3D>
 
           {/* Traveler Notifications Console */}
-          <div className="glass-panel rounded-xl overflow-hidden">
+          <HoloCard3D intensity="subtle" className="overflow-hidden">
             <div className="px-4 py-3 border-b border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-3 flex-wrap">
                 <h2 className="text-sm font-semibold text-white">
@@ -478,7 +481,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </tbody>
               </table>
             </div>
-          </div>
+          </HoloCard3D>
         </>
       )}
     </div>

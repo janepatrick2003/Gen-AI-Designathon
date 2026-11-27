@@ -414,7 +414,7 @@ def evaluate_disruption_from_params(
     ]
 
     llm_options = None
-    llm_provider = "deterministic-fallback"
+    llm_provider = "autonomous-recovery-engine"
     if use_llm:
         llm_options = generate_recovery_options_with_azure_llm({
             "eventId": event_id,
@@ -456,6 +456,14 @@ def evaluate_disruption_from_params(
             first_rail["code"],
         )
 
+    work_orders = _deterministic_work_orders(
+        event_id=event_id,
+        source=source,
+        params=params,
+        impacted_services=impacted_services,
+        detected_at=now_label,
+    )
+
     return {
         "id": event_id,
         "source": source,
@@ -476,4 +484,114 @@ def evaluate_disruption_from_params(
         "recoveryOptions": recovery_options,
         "approvalRecord": None,
         "notifications": [],
+        "workOrders": work_orders,
+        "voiceSessions": [],
+        "visionScans": [],
     }
+
+
+def _deterministic_work_orders(
+    event_id: str,
+    source: str,
+    params: dict[str, Any],
+    impacted_services: list[dict[str, Any]],
+    detected_at: str | None = None,
+) -> list[dict[str, Any]]:
+    ts = detected_at or f"{datetime.now().strftime('%H:%M')} PST"
+    hub_code = params["hubCode"]
+    first_flight = next((s for s in impacted_services if s["mode"] == "Flight"), impacted_services[0])
+    first_rail = next((s for s in impacted_services if s["mode"] == "Rail"), impacted_services[-1])
+
+    orders: list[dict[str, Any]] = []
+
+    if params["catenaryVoltageKv"] < 21.0:
+        repair_min = 55 if params["catenaryVoltageKv"] < 12.0 else 35
+        orders.append({
+            "id": f"{event_id}-WO-CAT",
+            "eventId": event_id,
+            "assetId": first_rail["assetId"],
+            "subsystem": "Traction Substation & Catenary",
+            "priority": "P1 - Critical",
+            "title": f"Substation Feeder Re-Close & Catenary Inspection ({hub_code})",
+            "description": f"Overhead line voltage dropped to {params['catenaryVoltageKv']:.1f} kV (min 21.0 kV). Dispatch traction crew to isolate faulted section and verify pantograph clearance.",
+            "assignedCrew": f"{hub_code} High-Voltage Traction Team B",
+            "repairWindowMin": repair_min,
+            "repairWindowLabel": f"{repair_min}–{repair_min + 20} min · Track Block Window",
+            "partsRequired": ["25 kV Vacuum Breaker Relay", "Catenary Tension Clamp", "Infrared Line Scanner"],
+            "status": "Dispatched",
+            "createdByAgent": "work_order_agent",
+            "createdAt": ts,
+        })
+
+    if params["hydraulicPsi"] < 2800:
+        repair_min = 45 if params["hydraulicPsi"] < 2450 else 30
+        orders.append({
+            "id": f"{event_id}-WO-HYD",
+            "eventId": event_id,
+            "assetId": first_flight["assetId"],
+            "subsystem": "Aircraft Green/Yellow Hydraulic System",
+            "priority": "P1 - Critical",
+            "title": f"Hydraulic Actuator Pressure Test & Seal Service ({first_flight['code']})",
+            "description": f"ACARS reported hydraulic decay to {params['hydraulicPsi']} PSI (min 2,800 PSI). Line maintenance assigned at gate for accumulator recharge and leak check.",
+            "assignedCrew": f"{hub_code} Line Avionics & Hydraulics Crew 2",
+            "repairWindowMin": repair_min,
+            "repairWindowLabel": f"{repair_min}–{repair_min + 15} min · Gate Turn Window",
+            "partsRequired": ["EDP Pressure Transducer", "Skydrol Seal Kit", "Nitrogen Accumulator Rig"],
+            "status": "Dispatched",
+            "createdByAgent": "work_order_agent",
+            "createdAt": ts,
+        })
+
+    if params["bearingTempC"] > 85:
+        repair_min = 65
+        orders.append({
+            "id": f"{event_id}-WO-BRG",
+            "eventId": event_id,
+            "assetId": first_rail["assetId"],
+            "subsystem": "Bogie Axle Bearing Assembly",
+            "priority": "P1 - Critical",
+            "title": f"Hot Axle Bearing Set-Out & Ultrasonic Inspection ({first_rail['code']})",
+            "description": f"Wayside hot-box detector recorded {params['bearingTempC']}°C (limit 85°C). Cut coach into siding and inspect journal bearing housing.",
+            "assignedCrew": f"{hub_code} Mechanical Car-Shop Team 1",
+            "repairWindowMin": repair_min,
+            "repairWindowLabel": f"{repair_min}–{repair_min + 25} min · Siding Inspection",
+            "partsRequired": ["Tapered Roller Bearing Cartridge", "Axle Thermal Sensor", "Hydraulic Wheel Press"],
+            "status": "Dispatched",
+            "createdByAgent": "work_order_agent",
+            "createdAt": ts,
+        })
+
+    if params["icingMm"] > 4.0 or (source == "weather" and (params["crosswindKt"] > 35 or params["rvrFt"] < 2400)):
+        is_icing = params["icingMm"] > 4.0
+        repair_min = 35 if is_icing else 25
+        orders.append({
+            "id": f"{event_id}-WO-WX",
+            "eventId": event_id,
+            "assetId": f"{hub_code} De-Ice Pad & Switch Heaters" if is_icing else f"{hub_code} CAT-III / Runway Edge Lighting",
+            "subsystem": "Airfield De-Icing & Switch Heating" if is_icing else "Airfield Guidance & Wind-Shear Array",
+            "priority": "P2 - High" if not is_icing else "P1 - Critical",
+            "title": (
+                f"Type-IV De-Ice Truck Allocation & Rail Switch Heater Boost ({hub_code})"
+                if is_icing
+                else f"Runway Friction Check & Gust Barrier Sweep ({hub_code})"
+            ),
+            "description": (
+                f"Ice accretion at {params['icingMm']:.1f} mm ({params['temperatureC']}°C). Stage de-icing rigs for {first_flight['code']} and activate track switch heaters."
+                if is_icing
+                else f"Crosswind {params['crosswindKt']} kt / RVR {params['rvrFt']:,} ft. Verify runway braking action report and clear FOD from apron gates."
+            ),
+            "assignedCrew": f"{hub_code} Airfield & Wayside Winter Ops",
+            "repairWindowMin": repair_min,
+            "repairWindowLabel": f"{repair_min}–{repair_min + 15} min · Pre-Release Prep",
+            "partsRequired": (
+                ["Type-IV Glycol Fluid (1,800 gal)", "Switch Heater Telemetry Check"]
+                if is_icing
+                else ["Mu-Meter Friction Trailer", "Apron Tie-Down Chocks"]
+            ),
+            "status": "Dispatched",
+            "createdByAgent": "work_order_agent",
+            "createdAt": ts,
+        })
+
+    return orders
+

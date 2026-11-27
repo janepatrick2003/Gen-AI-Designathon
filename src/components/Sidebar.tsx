@@ -1,12 +1,13 @@
 import React from 'react';
 import {
-  Activity,
+  ArrowLeft,
+  Camera,
   CheckSquare,
   GitBranch,
   Layers,
-  Pause,
-  Play,
+  Mic,
   Radio,
+  Wrench,
 } from 'lucide-react';
 import type { FeedEvent, WorkflowStage } from '../types/operations';
 
@@ -16,11 +17,9 @@ interface SidebarProps {
   events: FeedEvent[];
   selectedEventId: string;
   onSelectEvent: (id: string) => void;
-  isFeedLive: boolean;
-  onToggleFeedLive: () => void;
   hasSelectedOption: boolean;
-  backendConnected: boolean;
-  llmProviderLabel: string;
+  streamConnected: boolean;
+  onBackToLanding: () => void;
 }
 
 const STAGES: {
@@ -35,23 +34,32 @@ const STAGES: {
   { id: 'approval', step: '04', label: 'Approval & Alerts', icon: CheckSquare },
 ];
 
+const AGENT_DESKS: {
+  id: WorkflowStage;
+  step: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'voice', step: '05', label: 'Voice Rebooking', icon: Mic },
+  { id: 'vision', step: '06', label: 'Vision Queue Desk', icon: Camera },
+  { id: 'work_orders', step: '07', label: 'Work Orders', icon: Wrench },
+];
+
 export const Sidebar: React.FC<SidebarProps> = ({
   activeStage,
   onSelectStage,
   events,
   selectedEventId,
   onSelectEvent,
-  isFeedLive,
-  onToggleFeedLive,
   hasSelectedOption,
-  backendConnected,
-  llmProviderLabel,
+  streamConnected,
+  onBackToLanding,
 }) => {
   return (
-    <aside className="w-64 shrink-0 border-r border-white/10 bg-[#080D1A]/85 backdrop-blur-2xl flex flex-col justify-between min-h-screen">
+    <aside className="w-64 shrink-0 border-r border-white/10 bg-[#050a16]/90 backdrop-blur-2xl flex flex-col justify-between min-h-screen">
       <div>
         {/* Brand Header */}
-        <div className="h-14 px-5 flex items-center border-b border-white/10">
+        <div className="h-14 px-5 flex items-center justify-between border-b border-white/10">
           <span className="font-semibold text-base tracking-tight text-white whitespace-nowrap">
             Meridian Dispatch
           </span>
@@ -104,14 +112,55 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </nav>
         </div>
 
+        {/* Autonomous Station & Field Agents */}
+        <div className="px-3 py-4 border-b border-white/10">
+          <div className="px-2 mb-2 text-xs font-medium text-slate-400">
+            Autonomous Agents
+          </div>
+          <nav className="space-y-1" aria-label="Autonomous Field Agents">
+            {AGENT_DESKS.map((desk) => {
+              const Icon = desk.icon;
+              const isActive = activeStage === desk.id;
+              return (
+                <button
+                  key={desk.id}
+                  type="button"
+                  onClick={() => onSelectStage(desk.id)}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-all whitespace-nowrap ${
+                    isActive
+                      ? 'gloss-primary text-white'
+                      : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-white' : 'text-slate-400'
+                      }`}
+                    />
+                    <span className="truncate">{desk.label}</span>
+                  </span>
+                  <span
+                    className={`font-mono text-xs tabular-nums ${
+                      isActive ? 'text-sky-100' : 'text-slate-400'
+                    }`}
+                  >
+                    {desk.step}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
         {/* Active Incidents Queue */}
         <div className="px-3 py-5">
           <div className="px-2 mb-2.5 flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400">
-              SQLite Event Log ({events.length})
+              Incident Queue ({events.length})
             </span>
           </div>
-          <div className="space-y-1.5 max-h-[320px] overflow-y-auto pr-0.5">
+          <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-0.5">
             {events.map((evt) => {
               const selected = evt.id === selectedEventId;
               const severityTextClass =
@@ -126,10 +175,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   key={evt.id}
                   type="button"
                   onClick={() => onSelectEvent(evt.id)}
-                  className={`w-full text-left px-2.5 py-2 rounded-md transition-all border ${
+                  className={`w-full text-left px-2.5 py-2 rounded-md transition-all ${
                     selected
-                      ? 'bg-white/[0.08] border-sky-400/40 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                      : 'bg-transparent border-transparent hover:bg-white/[0.04] text-slate-300'
+                      ? 'tile-3d border-sky-400/50 bg-sky-500/15 text-white'
+                      : 'border border-transparent hover:bg-white/[0.04] text-slate-300'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -155,51 +204,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Backend Mode & Telemetry Pulse */}
+      {/* Operations Link & Return */}
       <div className="p-4 border-t border-white/10 space-y-3">
-        <div className="text-[11px] text-slate-400 space-y-1">
-          <div className="flex items-center justify-between">
-            <span>Backend</span>
-            <span className={backendConnected ? 'text-emerald-400 font-medium' : 'text-amber-400 font-medium'}>
-              {backendConnected ? 'Python FastAPI' : 'Preview Fallback'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>LLM</span>
-            <span className="font-mono text-slate-300 truncate max-w-[140px]">
-              {llmProviderLabel}
-            </span>
-          </div>
+        <div className="text-[11px] text-slate-400 flex items-center justify-between">
+          <span>Operations Feed</span>
+          <span
+            className={
+              streamConnected
+                ? 'text-emerald-400 font-medium'
+                : 'text-amber-400 font-medium'
+            }
+          >
+            {streamConnected ? 'Active' : 'Standby'}
+          </span>
         </div>
 
-        <div className="pt-2 border-t border-white/10">
-          <div className="flex items-center justify-between mb-2">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
-              <Activity className="w-3.5 h-3.5 text-sky-400" />
-              <span>Telemetry Stream</span>
-            </span>
-            <span className="text-xs font-mono text-slate-400">
-              {isFeedLive ? 'Active' : 'Paused'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleFeedLive}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md text-slate-200 gloss-secondary transition-all whitespace-nowrap"
-          >
-            {isFeedLive ? (
-              <>
-                <Pause className="w-3.5 h-3.5" />
-                <span>Pause Telemetry Pulse</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5" />
-                <span>Resume Telemetry Pulse</span>
-              </>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onBackToLanding}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-md text-slate-200 gloss-secondary transition-all whitespace-nowrap"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Overview</span>
+        </button>
       </div>
     </aside>
   );

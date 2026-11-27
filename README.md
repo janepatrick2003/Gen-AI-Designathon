@@ -1,11 +1,15 @@
 # Meridian Dispatch
 
-Separated full-stack disruption recovery console using **Python (FastAPI + SQLite + Azure AI Foundry `gpt-4.1`)** for the backend and **React + Vite + Tailwind CSS** for the frontend.
+Separated full-stack air and rail disruption recovery platform powered by **LangGraph multi-agent orchestration**, **FastAPI WebSockets**, **Azure AI Foundry (`gpt-4.1`)**, **SQLite**, and a **React + Vite** console.
 
-## Project Structure
+## Architecture
 
-- `backend/` — Python FastAPI server (`main.py`), Azure AI Foundry / LangChain OpenAI client (`llm_client.py`), SQLite persistence (`database.py`), telemetry simulator (`simulation_engine.py`), and once-only real traveler notifier (`notifier.py`).
-- `src/`, `index.html`, `vite.config.ts`, `package.json` — Separated React + Vite frontend with `/api` proxy to `http://127.0.0.1:8000`.
+- `backend/` — Python FastAPI + WebSocket (`/ws/agents`) server:
+  - `langgraph_agents.py`: Two `StateGraph` agent pipelines (`telemetry_detector_agent` -> `impact_assessor_agent` -> `recovery_planner_agent` and `approval_validator_agent` -> `traveler_notifier_agent`) streaming live node states and LLM tokens over WebSocket.
+  - `llm_client.py`: Azure AI Foundry (`AIProjectClient` + `ChatOpenAI`) client for `gpt-4.1`.
+  - `database.py`: SQLite persistence (`backend/data/meridian.db`).
+  - `notifier.py`: Real SMTP email, Twilio SMS, and Push Webhook dispatch enforcing strict once-only delivery for verified real travelers.
+- `src/` — React + Vite frontend with grounded landing page, animated weather/asset condition visualizer, live WebSocket agent stream view, and `/api` + `/ws` Vite proxies.
 
 ## Running Locally
 
@@ -18,11 +22,10 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with your Azure AI Foundry / SMTP / Twilio settings (or run `az login`)
 python main.py
 ```
 
-The Python API runs on `http://localhost:8000`.
+Runs FastAPI + WebSockets on `http://localhost:8000` (`ws://localhost:8000/ws/agents`).
 
 ### 2. Start the Frontend (`npm run dev`)
 
@@ -34,9 +37,3 @@ npm run dev
 ```
 
 Open `http://localhost:3000`.
-
-## Real Traveler Notifications (Send-Once Guarantee)
-
-1. Open **02. Impacted Operations → Travelers → Add Real Traveler** to register a real Email (`SMTP_*`), SMS (`TWILIO_*`), or Push (`PUSH_WEBHOOK_URL`) contact.
-2. Select a recovery plan and complete **04. Controller Approval**.
-3. The backend sends the external message **strictly once** per verified real traveler and blocks duplicate sends via SQLite (`sent_once = 1` + `UNIQUE(event_id, passenger_id)`).

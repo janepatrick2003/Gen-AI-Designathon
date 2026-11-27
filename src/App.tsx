@@ -1,21 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
+import { AgentPipelineHUD } from './components/AgentPipelineHUD';
 import { ApprovalAndNotifyView } from './components/ApprovalAndNotifyView';
 import { FeedDetectionView } from './components/FeedDetectionView';
+import { HoloCard3D } from './components/HoloCard3D';
 import { ImpactAnalysisView } from './components/ImpactAnalysisView';
+import { LandingPage } from './components/LandingPage';
 import { RecoveryOptionsView } from './components/RecoveryOptionsView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { VisionCrowdView } from './components/VisionCrowdView';
+import { VoiceRebookingView } from './components/VoiceRebookingView';
+import { WorkOrdersView } from './components/WorkOrdersView';
 import type {
+  AgentStreamEntry,
+  AppView,
   ApprovalRecord,
   FeedEvent,
   FeedSourceType,
   NewRealPassengerPayload,
   StationState,
+  VisionCrowdScan,
+  VoiceRebookSession,
   WeatherTelemetryParams,
+  WorkOrderRecord,
   WorkflowStage,
 } from './types/operations';
-import { buildPreviewNotifications, createPreviewEvent } from './utils/previewFallback';
 
 const DEFAULT_PARAMS: WeatherTelemetryParams = {
   hubCode: 'DEN',
@@ -30,40 +40,21 @@ const DEFAULT_PARAMS: WeatherTelemetryParams = {
 };
 
 export default function App() {
+  const [appView, setAppView] = useState<AppView>('landing');
   const [events, setEvents] = useState<FeedEvent[]>([]);
   const [stationParams, setStationParams] = useState<WeatherTelemetryParams>(DEFAULT_PARAMS);
   const [selectedEventId, setSelectedEventId] = useState<string>('');
   const [activeStage, setActiveStage] = useState<WorkflowStage>('feed');
-  const [isFeedLive, setIsFeedLive] = useState<boolean>(true);
-  const [feedTickCount, setFeedTickCount] = useState<number>(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
-  const [backendConnected, setBackendConnected] = useState<boolean>(false);
-  const [llmProviderLabel, setLlmProviderLabel] = useState<string>('azure-foundry:gpt-4.1');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
+  const [isBonusAgentRunning, setIsBonusAgentRunning] = useState<boolean>(false);
   const [simulationNotice, setSimulationNotice] = useState<string | null>(null);
-  const previewSeqRef = useRef<number>(1);
 
-  const loadPreviewFallback = useCallback(() => {
-    const denEvt = createPreviewEvent('EVT-9042', 'weather', DEFAULT_PARAMS);
-    const ewrEvt = createPreviewEvent('EVT-9039', 'asset_health', {
-      hubCode: 'EWR',
-      crosswindKt: 18,
-      windShearKt: 6,
-      rvrFt: 4800,
-      icingMm: 1.5,
-      temperatureC: 3,
-      catenaryVoltageKv: 4.2,
-      hydraulicPsi: 3050,
-      bearingTempC: 71,
-    });
-    setBackendConnected(false);
-    setLlmProviderLabel('preview (run python main.py)');
-    setEvents([denEvt, ewrEvt]);
-    setSelectedEventId(denEvt.id);
-    setStationParams(DEFAULT_PARAMS);
-  }, []);
+  const [streamConnected, setStreamConnected] = useState<boolean>(false);
+  const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
+  const [agentEntries, setAgentEntries] = useState<AgentStreamEntry[]>([]);
+  const wsRef = useRef<WebSocket | null>(null);
 
   const fetchInitialState = useCallback(async () => {
     try {
@@ -73,19 +64,14 @@ export default function App() {
       ]);
 
       if (!eventsRes.ok || !stationRes.ok) {
-        throw new Error('Python backend unavailable');
+        throw new Error('Operations service unavailable');
       }
 
       const eventsData = (await eventsRes.json()) as {
         events: FeedEvent[];
-        llmProvider?: string;
       };
       const stationData = (await stationRes.json()) as { station: StationState };
 
-      setBackendConnected(true);
-      if (eventsData.llmProvider) {
-        setLlmProviderLabel(eventsData.llmProvider);
-      }
       setEvents(eventsData.events);
       if (eventsData.events.length > 0) {
         setSelectedEventId((curr) =>
@@ -98,121 +84,278 @@ export default function App() {
         setStationParams(stationData.station);
       }
     } catch {
-      loadPreviewFallback();
-    } finally {
-      setIsLoading(false);
+      // Operations link notice handles offline state
     }
-  }, [loadPreviewFallback]);
+  }, []);
+
+  const connectStream = useCallback(() => {
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.OPEN ||
+        wsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const streamUrl = `${protocol}//${window.location.host}/ws/agents`;
+
+    try {
+      const ws = new WebSocket(streamUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setStreamConnected(true);
+        setConnectionNotice(null);
+      };
+
+      ws.onmessage = (msgEvent) => {
+        try {
+          const data = JSON.parse(msgEvent.data as string);
+          const nowStr = new Date().toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          });
+
+          if (data.type === 'ws:connected') {
+            setStreamConnected(true);
+            setConnectionNotice(null);
+          } else if (data.type === 'agent:started') {
+            const entryId = `${data.eventId ?? 'EVT'}-${data.agent}`;
+            setAgentEntries((prev) => [
+              {
+                id: entryId,
+                agent: data.agent,
+                label: data.label ?? data.agent,
+                status: 'running',
+                message: data.message ?? '',
+                tokenBuffer: '',
+                timestamp: nowStr,
+              },
+              ...prev.filter((e) => e.id !== entryId),
+            ]);
+          } else if (data.type === 'agent:token') {
+            const entryId = `${data.eventId ?? 'EVT'}-${data.agent}`;
+            setAgentEntries((prev) =>
+              prev.map((e) =>
+                e.id === entryId
+                  ? { ...e, tokenBuffer: `${e.tokenBuffer}${data.token ?? ''}` }
+                  : e
+              )
+            );
+          } else if (data.type === 'agent:completed') {
+            const entryId = `${data.eventId ?? 'EVT'}-${data.agent}`;
+            setAgentEntries((prev) =>
+              prev.map((e) =>
+                e.id === entryId
+                  ? {
+                      ...e,
+                      status: 'completed',
+                      message: data.message ?? e.message,
+                      timestamp: nowStr,
+                    }
+                  : e
+              )
+            );
+          } else if (data.type === 'graph:nominal') {
+            setIsSimulating(false);
+            if (data.station) setStationParams(data.station);
+            setSimulationNotice(data.message ?? 'Parameters within nominal limits.');
+          } else if (data.type === 'graph:disruption_ready' && data.event) {
+            setIsSimulating(false);
+            if (data.station) setStationParams(data.station);
+            const newEvt = data.event as FeedEvent;
+            setEvents((prev) => [
+              newEvt,
+              ...prev.filter((existing) => existing.id !== newEvt.id),
+            ]);
+            setSelectedEventId(newEvt.id);
+            setSimulationNotice(
+              `Autonomous disruption assessment ${newEvt.id} verified and active.`
+            );
+          } else if (data.type === 'notification:dispatched' && data.notification) {
+            const notif = data.notification as FeedEvent['notifications'][number];
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                const exists = evt.notifications.some((n) => n.id === notif.id);
+                return {
+                  ...evt,
+                  notifications: exists
+                    ? evt.notifications.map((n) => (n.id === notif.id ? notif : n))
+                    : [...evt.notifications, notif],
+                };
+              })
+            );
+          } else if (data.type === 'dispatch:completed') {
+            setEvents((prev) =>
+              prev.map((evt) =>
+                evt.id === data.eventId
+                  ? {
+                      ...evt,
+                      lifecycle: 'Approved & Notified',
+                      approvalRecord: data.approvalRecord,
+                      notifications: data.notifications,
+                    }
+                  : evt
+              )
+            );
+          } else if (data.type === 'passenger:added' && data.passenger) {
+            const pax = data.passenger as FeedEvent['impactedPassengers'][number];
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                if (evt.impactedPassengers.some((p) => p.id === pax.id)) return evt;
+                return {
+                  ...evt,
+                  impactedPassengers: [pax, ...evt.impactedPassengers],
+                };
+              })
+            );
+          } else if (data.type === 'event:updated') {
+            setEvents((prev) =>
+              prev.map((evt) =>
+                evt.id === data.eventId
+                  ? {
+                      ...evt,
+                      lifecycle: data.lifecycle,
+                      selectedOptionId:
+                        data.selectedOptionId !== undefined
+                          ? data.selectedOptionId
+                          : evt.selectedOptionId,
+                    }
+                  : evt
+              )
+            );
+          } else if (data.type === 'voice:rebook_completed' && data.session) {
+            setIsBonusAgentRunning(false);
+            const sess = data.session as VoiceRebookSession;
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                const existing = evt.voiceSessions ?? [];
+                if (existing.some((x) => x.id === sess.id)) return evt;
+                return {
+                  ...evt,
+                  voiceSessions: [sess, ...existing],
+                  impactedPassengers: evt.impactedPassengers.map((p) =>
+                    p.pnr === sess.pnr ? { ...p, recommendedAction: sess.actionTaken } : p
+                  ),
+                };
+              })
+            );
+          } else if (data.type === 'vision:scan_completed' && data.scan) {
+            setIsBonusAgentRunning(false);
+            const scan = data.scan as VisionCrowdScan;
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                const existing = evt.visionScans ?? [];
+                if (existing.some((x) => x.id === scan.id)) return evt;
+                return {
+                  ...evt,
+                  visionScans: [scan, ...existing],
+                };
+              })
+            );
+          } else if (data.type === 'work_order:created' && data.workOrder) {
+            setIsBonusAgentRunning(false);
+            const wo = data.workOrder as WorkOrderRecord;
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                const existing = evt.workOrders ?? [];
+                if (existing.some((x) => x.id === wo.id)) return evt;
+                return {
+                  ...evt,
+                  workOrders: [wo, ...existing],
+                };
+              })
+            );
+          } else if (data.type === 'work_order:updated' && data.workOrder) {
+            const wo = data.workOrder as WorkOrderRecord;
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                return {
+                  ...evt,
+                  workOrders: (evt.workOrders ?? []).map((x) => (x.id === wo.id ? wo : x)),
+                };
+              })
+            );
+          } else if (data.type === 'graph:error') {
+            setIsSimulating(false);
+            setIsBonusAgentRunning(false);
+            setSimulationNotice(data.message ?? 'Autonomous pipeline execution notice');
+          }
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+
+      ws.onerror = () => {
+        setStreamConnected(false);
+        setConnectionNotice(
+          'Operations service is currently offline. Start the local backend service to stream live autonomous agents.'
+        );
+      };
+
+      ws.onclose = () => {
+        setStreamConnected(false);
+      };
+    } catch {
+      setStreamConnected(false);
+    }
+  }, []);
 
   useEffect(() => {
+    if (appView !== 'console') return;
     fetchInitialState();
-  }, [fetchInitialState]);
+    connectStream();
+
+    const retryTimer = window.setInterval(() => {
+      if (!wsRef.current || wsRef.current.readyState === WebSocket.CLOSED) {
+        connectStream();
+      }
+    }, 4500);
+
+    return () => {
+      window.clearInterval(retryTimer);
+    };
+  }, [appView, fetchInitialState, connectStream]);
+
+  useEffect(() => {
+    return () => {
+      wsRef.current?.close();
+    };
+  }, []);
 
   const selectedEvent = useMemo(
     () => events.find((e) => e.id === selectedEventId) ?? events[0] ?? null,
     [events, selectedEventId]
   );
 
-  // Live atmospheric / sensor drift polling
-  useEffect(() => {
-    if (!isFeedLive || isLoading) return;
-    const timer = window.setInterval(async () => {
-      const nextTick = feedTickCount + 1;
-      setFeedTickCount(nextTick);
-
-      if (!backendConnected) return;
-      try {
-        const shouldTrigger = nextTick === 4 && events.length < 5;
-        const res = await fetch('/api/telemetry/pulse', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ triggerDisruption: shouldTrigger }),
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          station: StationState;
-          event: FeedEvent | null;
-        };
-        if (data.station) setStationParams(data.station);
-        if (data.event) setEvents((curr) => [data.event!, ...curr]);
-      } catch {
-        // Ignore transient poll errors
-      }
-    }, 9000);
-    return () => window.clearInterval(timer);
-  }, [isFeedLive, isLoading, feedTickCount, events.length, backendConnected]);
-
-  const handleSimulateFromParams = async (
+  const handleSimulateFromParams = (
     source: FeedSourceType,
     params: WeatherTelemetryParams
   ) => {
-    setIsSimulating(true);
-    setSimulationNotice(null);
-
-    if (!backendConnected) {
-      const hasWeatherBreach =
-        params.crosswindKt > 35 ||
-        params.windShearKt > 15 ||
-        params.rvrFt < 2400 ||
-        params.icingMm > 4;
-      const hasAssetBreach =
-        params.catenaryVoltageKv < 21 ||
-        params.hydraulicPsi < 2800 ||
-        params.bearingTempC > 85;
-      setStationParams(params);
-      if (!hasWeatherBreach && !hasAssetBreach) {
-        setSimulationNotice('Parameters within nominal limits. Breach a threshold to trigger a disruption.');
-        setIsSimulating(false);
-        return;
-      }
-      const newEvt = createPreviewEvent(
-        `EVT-${9050 + previewSeqRef.current++}`,
-        source,
-        params
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      setConnectionNotice(
+        'Operations link is offline. Start the operations service and click Connect.'
       );
-      setEvents((prev) => [newEvt, ...prev]);
-      setSelectedEventId(newEvt.id);
-      setSimulationNotice(`Preview disruption ${newEvt.id} generated. Start python main.py for Azure OpenAI + SQLite.`);
-      setIsSimulating(false);
       return;
     }
-
-    try {
-      const res = await fetch('/api/telemetry/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source, params }),
-      });
-      if (!res.ok) {
-        throw new Error('Simulation request failed');
-      }
-      const data = (await res.json()) as {
-        station: StationState;
-        breached: boolean;
-        event: FeedEvent | null;
-        message?: string;
-      };
-
-      setStationParams(data.station);
-      if (data.breached && data.event) {
-        setEvents((prev) => [data.event!, ...prev]);
-        setSelectedEventId(data.event.id);
-        setSimulationNotice(
-          `Disruption ${data.event.id} synthesized (${data.event.llmProvider ?? 'Azure OpenAI'}) and persisted to SQLite.`
-        );
-      } else {
-        setSimulationNotice(
-          data.message ??
-            'Parameters saved within nominal thresholds. No disruption triggered.'
-        );
-      }
-    } catch (err) {
-      setSimulationNotice(
-        err instanceof Error ? err.message : 'Failed to simulate parameters'
-      );
-    } finally {
-      setIsSimulating(false);
-    }
+    setIsSimulating(true);
+    setSimulationNotice(null);
+    setAgentEntries([]);
+    wsRef.current.send(
+      JSON.stringify({
+        action: 'run_disruption_graph',
+        source,
+        params,
+      })
+    );
   };
 
   const handleSelectEvent = (id: string) => {
@@ -222,31 +365,6 @@ export default function App() {
 
   const handleAddRealPassenger = async (payload: NewRealPassengerPayload) => {
     if (!selectedEvent) return;
-    if (!backendConnected) {
-      const newPax = {
-        id: `${selectedEvent.id}-REAL-${Date.now()}`,
-        pnr: payload.pnr,
-        name: payload.name,
-        serviceCode: payload.serviceCode,
-        mode: payload.mode,
-        tier: payload.tier,
-        connectionRisk: payload.connectionRisk,
-        specialAssistance: null,
-        preferredChannel: payload.preferredChannel,
-        contact: payload.contact,
-        isRealUser: true,
-        recommendedAction: 'Priority protected rebooking & real traveler alert',
-      };
-      setEvents((prev) =>
-        prev.map((evt) =>
-          evt.id === selectedEvent.id
-            ? { ...evt, impactedPassengers: [newPax, ...evt.impactedPassengers] }
-            : evt
-        )
-      );
-      return;
-    }
-
     const res = await fetch(
       `/api/events/${encodeURIComponent(selectedEvent.id)}/passengers`,
       {
@@ -260,14 +378,14 @@ export default function App() {
       passenger: FeedEvent['impactedPassengers'][number];
     };
     setEvents((prev) =>
-      prev.map((evt) =>
-        evt.id === selectedEvent.id
-          ? {
-              ...evt,
-              impactedPassengers: [data.passenger, ...evt.impactedPassengers],
-            }
-          : evt
-      )
+      prev.map((evt) => {
+        if (evt.id !== selectedEvent.id) return evt;
+        if (evt.impactedPassengers.some((p) => p.id === data.passenger.id)) return evt;
+        return {
+          ...evt,
+          impactedPassengers: [data.passenger, ...evt.impactedPassengers],
+        };
+      })
     );
   };
 
@@ -286,36 +404,25 @@ export default function App() {
       )
     );
 
-    if (backendConnected) {
-      await fetch(`/api/events/${encodeURIComponent(selectedEvent.id)}/lifecycle`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lifecycle: nextLifecycle,
-          selectedOptionId: optionId,
-        }),
-      });
-    }
+    await fetch(`/api/events/${encodeURIComponent(selectedEvent.id)}/lifecycle`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lifecycle: nextLifecycle,
+        selectedOptionId: optionId,
+      }),
+    });
   };
 
   const handleAdvanceStage = async () => {
     if (!selectedEvent) return;
     if (activeStage === 'feed') {
       if (selectedEvent.lifecycle === 'Detected') {
-        setEvents((prev) =>
-          prev.map((evt) =>
-            evt.id === selectedEvent.id
-              ? { ...evt, lifecycle: 'Under Review' }
-              : evt
-          )
-        );
-        if (backendConnected) {
-          await fetch(`/api/events/${encodeURIComponent(selectedEvent.id)}/lifecycle`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lifecycle: 'Under Review' }),
-          });
-        }
+        await fetch(`/api/events/${encodeURIComponent(selectedEvent.id)}/lifecycle`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lifecycle: 'Under Review' }),
+        });
       }
       setActiveStage('impact');
     } else if (activeStage === 'impact') {
@@ -327,24 +434,12 @@ export default function App() {
 
   const handleApprovePlan = async (record: ApprovalRecord) => {
     if (!selectedEvent) return;
-    const option = selectedEvent.recoveryOptions.find(
-      (o) => o.id === selectedEvent.selectedOptionId
-    );
-    if (!option) return;
-
-    if (!backendConnected) {
-      const previewNotifs = buildPreviewNotifications(selectedEvent, option);
-      setEvents((prev) =>
-        prev.map((evt) =>
-          evt.id === selectedEvent.id
-            ? {
-                ...evt,
-                lifecycle: 'Approved & Notified',
-                approvalRecord: record,
-                notifications: previewNotifs,
-              }
-            : evt
-        )
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          action: 'run_dispatch_graph',
+          approval: record,
+        })
       );
       return;
     }
@@ -357,16 +452,13 @@ export default function App() {
         body: JSON.stringify(record),
       }
     );
-
     if (!res.ok) return;
     const data = (await res.json()) as {
       notifications: FeedEvent['notifications'];
     };
-
-    const targetEventId = selectedEvent.id;
     setEvents((prev) =>
       prev.map((evt) =>
-        evt.id === targetEventId
+        evt.id === selectedEvent.id
           ? {
               ...evt,
               lifecycle: 'Approved & Notified',
@@ -379,8 +471,7 @@ export default function App() {
   };
 
   const handleResendNotification = async (notificationId: string) => {
-    if (!selectedEvent || !backendConnected) return;
-    const targetEventId = selectedEvent.id;
+    if (!selectedEvent) return;
     const res = await fetch(
       `/api/notifications/${encodeURIComponent(notificationId)}/resend`,
       { method: 'POST' }
@@ -389,10 +480,9 @@ export default function App() {
     const data = (await res.json()) as {
       notification: FeedEvent['notifications'][number];
     };
-
     setEvents((prev) =>
       prev.map((evt) =>
-        evt.id === targetEventId
+        evt.id === selectedEvent.id
           ? {
               ...evt,
               notifications: evt.notifications.map((n) =>
@@ -404,20 +494,84 @@ export default function App() {
     );
   };
 
-  if (isLoading || !selectedEvent) {
-    return (
-      <div className="min-h-screen ops-ambient-canvas flex items-center justify-center p-6">
-        <div className="glass-panel rounded-xl p-8 max-w-md w-full space-y-4">
-          <div className="h-5 w-48 bg-white/10 rounded animate-pulse" />
-          <div className="h-4 w-full bg-white/[0.06] rounded animate-pulse" />
-          <div className="h-4 w-3/4 bg-white/[0.06] rounded animate-pulse" />
-        </div>
-      </div>
+  const handleRunVoiceRebook = (payload: {
+    eventId: string;
+    channel: 'Kiosk' | 'Phone';
+    language: string;
+    transcript: string;
+    pnr: string;
+  }) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    setIsBonusAgentRunning(true);
+    setAgentEntries([]);
+    wsRef.current.send(
+      JSON.stringify({
+        action: 'run_voice_rebook_graph',
+        ...payload,
+      })
     );
+  };
+
+  const handleRunVisionScan = (payload: {
+    eventId: string;
+    zoneName: string;
+    imageDataUrl: string;
+  }) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    setIsBonusAgentRunning(true);
+    setAgentEntries([]);
+    wsRef.current.send(
+      JSON.stringify({
+        action: 'run_vision_crowd_graph',
+        ...payload,
+      })
+    );
+  };
+
+  const handleGenerateWorkOrder = (eventId: string, subsystemFocus: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    setIsBonusAgentRunning(true);
+    setAgentEntries([]);
+    wsRef.current.send(
+      JSON.stringify({
+        action: 'run_work_order_graph',
+        eventId,
+        subsystemFocus,
+      })
+    );
+  };
+
+  const handleUpdateWorkOrderStatus = async (
+    workOrderId: string,
+    status: WorkOrderRecord['status']
+  ) => {
+    const res = await fetch(`/api/work-orders/${encodeURIComponent(workOrderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { workOrder: WorkOrderRecord };
+    setEvents((prev) =>
+      prev.map((evt) =>
+        evt.id === data.workOrder.eventId
+          ? {
+              ...evt,
+              workOrders: (evt.workOrders ?? []).map((w) =>
+                w.id === data.workOrder.id ? data.workOrder : w
+              ),
+            }
+          : evt
+      )
+    );
+  };
+
+  if (appView === 'landing') {
+    return <LandingPage onEnterConsole={() => setAppView('console')} />;
   }
 
   const selectedOption =
-    selectedEvent.recoveryOptions.find(
+    selectedEvent?.recoveryOptions.find(
       (o) => o.id === selectedEvent.selectedOptionId
     ) ?? null;
 
@@ -429,13 +583,11 @@ export default function App() {
           activeStage={activeStage}
           onSelectStage={(stage) => setActiveStage(stage)}
           events={events}
-          selectedEventId={selectedEvent.id}
+          selectedEventId={selectedEvent?.id ?? ''}
           onSelectEvent={handleSelectEvent}
-          isFeedLive={isFeedLive}
-          onToggleFeedLive={() => setIsFeedLive((v) => !v)}
-          hasSelectedOption={Boolean(selectedEvent.selectedOptionId)}
-          backendConnected={backendConnected}
-          llmProviderLabel={llmProviderLabel}
+          hasSelectedOption={Boolean(selectedEvent?.selectedOptionId)}
+          streamConnected={streamConnected}
+          onBackToLanding={() => setAppView('landing')}
         />
       </div>
 
@@ -454,13 +606,11 @@ export default function App() {
                 setMobileMenuOpen(false);
               }}
               events={events}
-              selectedEventId={selectedEvent.id}
+              selectedEventId={selectedEvent?.id ?? ''}
               onSelectEvent={handleSelectEvent}
-              isFeedLive={isFeedLive}
-              onToggleFeedLive={() => setIsFeedLive((v) => !v)}
-              hasSelectedOption={Boolean(selectedEvent.selectedOptionId)}
-              backendConnected={backendConnected}
-              llmProviderLabel={llmProviderLabel}
+              hasSelectedOption={Boolean(selectedEvent?.selectedOptionId)}
+              streamConnected={streamConnected}
+              onBackToLanding={() => setAppView('landing')}
             />
             <button
               type="button"
@@ -476,7 +626,7 @@ export default function App() {
 
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex items-center lg:block bg-[#080D1A]/75 border-b border-white/10 lg:border-b-0">
+        <div className="flex items-center lg:block bg-[#050a16]/80 border-b border-white/10 lg:border-b-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
@@ -489,14 +639,23 @@ export default function App() {
             <TopBar
               activeStage={activeStage}
               selectedEvent={selectedEvent}
-              hasSelectedOption={Boolean(selectedEvent.selectedOptionId)}
-              isApproved={Boolean(selectedEvent.approvalRecord)}
-              onAdvanceStage={handleAdvanceStage}
+              isApproved={Boolean(selectedEvent?.approvalRecord)}
             />
           </div>
         </div>
 
-        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto space-y-6">
+          {/* Single Unified Live Autonomous Agent Execution HUD */}
+          <AgentPipelineHUD
+            streamConnected={streamConnected}
+            connectionNotice={connectionNotice}
+            entries={agentEntries}
+            onReconnect={() => {
+              fetchInitialState();
+              connectStream();
+            }}
+          />
+
           {activeStage === 'feed' && (
             <FeedDetectionView
               events={events}
@@ -505,14 +664,13 @@ export default function App() {
               onSelectEvent={handleSelectEvent}
               onSimulateFromParams={handleSimulateFromParams}
               onProceedToImpact={handleAdvanceStage}
-              feedTickCount={feedTickCount}
-              isFeedLive={isFeedLive}
               isSimulating={isSimulating}
               simulationNotice={simulationNotice}
+              streamConnected={streamConnected}
             />
           )}
 
-          {activeStage === 'impact' && (
+          {activeStage === 'impact' && selectedEvent && (
             <ImpactAnalysisView
               event={selectedEvent}
               onAddRealPassenger={handleAddRealPassenger}
@@ -520,7 +678,7 @@ export default function App() {
             />
           )}
 
-          {activeStage === 'recovery' && (
+          {activeStage === 'recovery' && selectedEvent && (
             <RecoveryOptionsView
               event={selectedEvent}
               selectedOptionId={selectedEvent.selectedOptionId}
@@ -529,7 +687,7 @@ export default function App() {
             />
           )}
 
-          {activeStage === 'approval' && (
+          {activeStage === 'approval' && selectedEvent && (
             <ApprovalAndNotifyView
               event={selectedEvent}
               selectedOption={selectedOption}
@@ -539,6 +697,52 @@ export default function App() {
               onResendNotification={handleResendNotification}
               onBackToOptions={() => setActiveStage('recovery')}
             />
+          )}
+
+          {activeStage === 'voice' && selectedEvent && (
+            <VoiceRebookingView
+              event={selectedEvent}
+              onRunVoiceRebook={handleRunVoiceRebook}
+              isProcessing={isBonusAgentRunning}
+              streamConnected={streamConnected}
+            />
+          )}
+
+          {activeStage === 'vision' && selectedEvent && (
+            <VisionCrowdView
+              event={selectedEvent}
+              onRunVisionScan={handleRunVisionScan}
+              isScanning={isBonusAgentRunning}
+              streamConnected={streamConnected}
+            />
+          )}
+
+          {activeStage === 'work_orders' && selectedEvent && (
+            <WorkOrdersView
+              event={selectedEvent}
+              onGenerateWorkOrder={handleGenerateWorkOrder}
+              onUpdateWorkOrderStatus={handleUpdateWorkOrderStatus}
+              isGenerating={isBonusAgentRunning}
+              streamConnected={streamConnected}
+            />
+          )}
+
+          {activeStage !== 'feed' && !selectedEvent && (
+            <HoloCard3D intensity="normal" className="p-10 text-center max-w-lg mx-auto mt-10 space-y-3">
+              <div className="text-base font-semibold text-white">
+                No Disruption Event Loaded
+              </div>
+              <p className="text-xs text-slate-400">
+                Ensure the operations backend service is running and trigger a parameter breach on stage 01.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveStage('feed')}
+                className="px-4 py-2 text-xs font-medium gloss-primary text-white rounded-md"
+              >
+                Return to Simulator
+              </button>
+            </HoloCard3D>
           )}
         </main>
       </div>

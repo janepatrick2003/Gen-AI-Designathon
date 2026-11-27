@@ -1,4 +1,13 @@
-export type WorkflowStage = 'feed' | 'impact' | 'recovery' | 'approval';
+export type AppView = 'landing' | 'console';
+
+export type WorkflowStage =
+  | 'feed'
+  | 'impact'
+  | 'recovery'
+  | 'approval'
+  | 'voice'
+  | 'vision'
+  | 'work_orders';
 
 export type FeedSourceType = 'weather' | 'asset_health';
 
@@ -171,4 +180,68 @@ export interface FeedEvent {
   recoveryOptions: RecoveryOption[];
   approvalRecord: ApprovalRecord | null;
   notifications: NotificationRecord[];
+  voiceSessions?: VoiceRebookSession[];
+  visionScans?: VisionCrowdScan[];
+  workOrders?: WorkOrderRecord[];
+}
+
+export interface VoiceRebookSession {
+  id: string;
+  eventId: string;
+  channel: 'Kiosk' | 'Phone';
+  language: string;
+  detectedLanguage: string;
+  pnr: string;
+  passengerName: string;
+  transcript: string;
+  intent: string;
+  rebookedService: string;
+  replyText: string;
+  actionTaken: string;
+  llmProvider?: string;
+  createdAt: string;
+}
+
+export interface VisionCrowdScan {
+  id: string;
+  eventId: string;
+  zoneName: string;
+  estimatedHeadcount: number;
+  densityPct: number;
+  congestionLevel: 'Clear' | 'Moderate' | 'Crowded' | 'Critical';
+  queueWaitMin: number;
+  alternateZone: string;
+  reroutePlan: string;
+  signageDirective: string;
+  waitReductionMin: number;
+  observations: string;
+  analyzerSource: string;
+  createdAt: string;
+}
+
+export interface WorkOrderRecord {
+  id: string;
+  eventId: string;
+  assetId: string;
+  subsystem: string;
+  priority: 'P1 - Critical' | 'P2 - High' | string;
+  title: string;
+  description: string;
+  assignedCrew: string;
+  repairWindowMin: number;
+  repairWindowLabel: string;
+  partsRequired: string[];
+  status: 'Dispatched' | 'In Progress' | 'Completed';
+  createdByAgent: string;
+  createdAt: string;
+}
+
+export interface AgentStreamEntry {
+  id: string;
+  agent: string;
+  label: string;
+  status: 'running' | 'completed' | 'error';
+  message: string;
+  tokenBuffer: string;
+  timestamp: string;
 }

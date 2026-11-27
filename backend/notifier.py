@@ -24,7 +24,7 @@ def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool,
     sender = os.getenv("SMTP_FROM", user or "dispatch@meridian-ops.local").strip()
 
     if not host or not user or not password:
-        return False, "SMTP credentials not configured in backend/.env"
+        return False, "Email dispatch gateway not configured"
 
     msg = EmailMessage()
     msg["From"] = sender
@@ -37,9 +37,9 @@ def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool,
             server.starttls()
             server.login(user, password)
             server.send_message(msg)
-        return True, "Delivered via SMTP"
-    except Exception as exc:
-        return False, f"SMTP error: {exc}"
+        return True, "Delivered via Email Gateway"
+    except Exception:
+        return False, "Email dispatch delivery error"
 
 
 def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
@@ -48,7 +48,7 @@ def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
     from_num = os.getenv("TWILIO_FROM_NUMBER", "").strip()
 
     if not sid or not token or not from_num:
-        return False, "Twilio SMS credentials not configured in backend/.env"
+        return False, "SMS dispatch gateway not configured"
 
     url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
     try:
@@ -59,16 +59,16 @@ def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
             timeout=12.0,
         )
         if 200 <= resp.status_code < 300:
-            return True, "Delivered via Twilio SMS"
-        return False, f"Twilio HTTP {resp.status_code}: {resp.text[:120]}"
-    except Exception as exc:
-        return False, f"Twilio error: {exc}"
+            return True, "Delivered via SMS Gateway"
+        return False, f"SMS gateway status {resp.status_code}"
+    except Exception:
+        return False, "SMS dispatch delivery error"
 
 
 def _send_real_push_webhook(passenger: dict[str, Any], message: str) -> tuple[bool, str]:
     webhook_url = os.getenv("PUSH_WEBHOOK_URL", "").strip()
     if not webhook_url:
-        return False, "PUSH_WEBHOOK_URL not configured in backend/.env"
+        return False, "Push notification gateway not configured"
     try:
         resp = httpx.post(
             webhook_url,
@@ -82,10 +82,10 @@ def _send_real_push_webhook(passenger: dict[str, Any], message: str) -> tuple[bo
             timeout=10.0,
         )
         if 200 <= resp.status_code < 300:
-            return True, "Delivered via Push Webhook"
-        return False, f"Webhook HTTP {resp.status_code}"
-    except Exception as exc:
-        return False, f"Webhook error: {exc}"
+            return True, "Delivered via Mobile Push Gateway"
+        return False, f"Push gateway status {resp.status_code}"
+    except Exception:
+        return False, "Push dispatch delivery error"
 
 
 def compose_and_dispatch_once(

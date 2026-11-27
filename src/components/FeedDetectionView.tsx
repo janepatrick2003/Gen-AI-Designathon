@@ -13,21 +13,22 @@ import type {
   FeedSourceType,
   WeatherTelemetryParams,
 } from '../types/operations';
+import { HoloCard3D } from './HoloCard3D';
+import { WeatherConditionVisualizer } from './WeatherConditionVisualizer';
 
 interface FeedDetectionViewProps {
   events: FeedEvent[];
-  selectedEvent: FeedEvent;
+  selectedEvent: FeedEvent | null;
   stationParams: WeatherTelemetryParams;
   onSelectEvent: (id: string) => void;
   onSimulateFromParams: (
     source: FeedSourceType,
     params: WeatherTelemetryParams
-  ) => Promise<void>;
+  ) => void;
   onProceedToImpact: () => void;
-  feedTickCount: number;
-  isFeedLive: boolean;
   isSimulating: boolean;
   simulationNotice: string | null;
+  streamConnected: boolean;
 }
 
 const HUB_OPTIONS: { code: WeatherTelemetryParams['hubCode']; label: string }[] = [
@@ -45,10 +46,9 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
   onSelectEvent,
   onSimulateFromParams,
   onProceedToImpact,
-  feedTickCount,
-  isFeedLive,
   isSimulating,
   simulationNotice,
+  streamConnected,
 }) => {
   const [sourceFilter, setSourceFilter] = useState<'all' | FeedSourceType>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -164,40 +164,33 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
     });
   }, [events, sourceFilter, searchQuery]);
 
-  const totalPax = selectedEvent.impactedServices.reduce(
-    (sum, s) => sum + s.passengersCount,
-    0
-  );
-  const totalServices = selectedEvent.impactedServices.length;
-  const crewAtRisk = selectedEvent.impactedCrew.filter(
-    (c) => c.legalityStatus !== 'Legal'
-  ).length;
+  const totalPax = selectedEvent
+    ? selectedEvent.impactedServices.reduce((sum, s) => sum + s.passengersCount, 0)
+    : 0;
+  const totalServices = selectedEvent ? selectedEvent.impactedServices.length : 0;
+  const crewAtRisk = selectedEvent
+    ? selectedEvent.impactedCrew.filter((c) => c.legalityStatus !== 'Legal').length
+    : 0;
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            01. Telemetry Parameter Simulator & Disruption Feed
-          </h1>
-          <p className="mt-1 text-sm text-slate-400 max-w-2xl">
-            Tune simulated weather and asset-health parameters below to breach operational thresholds and persist new disruptions in SQLite, or inspect incoming feed events.
-          </p>
-        </div>
-
-        <span className="text-xs font-mono text-slate-400 tabular-nums whitespace-nowrap">
-          Polls: {feedTickCount} · {isFeedLive ? 'Live Atmospheric Drift Active' : 'Stream Paused'}
-        </span>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-white">
+          01. Telemetry Parameter Simulator & Disruption Feed
+        </h1>
+        <p className="mt-1 text-sm text-slate-400 max-w-2xl">
+          Adjust weather or asset-health sliders to preview dynamic corridor conditions and dispatch autonomous disruption recovery agents.
+        </p>
       </div>
 
       {/* Interactive Weather & Telemetry Parameter Simulator */}
-      <section className="glass-panel rounded-xl p-5 space-y-5">
+      <HoloCard3D intensity="subtle" className="p-5 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-white/10">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
               <Sliders className="w-4 h-4 text-sky-400" />
-              <span>Live Parameter Simulator</span>
+              <span>Telemetry Parameter Simulator</span>
             </span>
 
             <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
@@ -276,14 +269,17 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
             <button
               type="button"
               onClick={() => applyPreset('nominal')}
-              className="px-2.5 py-1.5 text-xs font-medium rounded-md text-slate-400 hover:text-white border border-white/10 whitespace-nowrap"
+              className="px-2.5 py-1.5 text-xs font-medium rounded-md text-slate-300 gloss-secondary whitespace-nowrap"
             >
               Nominal Clear
             </button>
           </div>
         </div>
 
-        {/* Parameter Sliders */}
+        {/* Live 3D Floating Weather / Asset Condition Card */}
+        <WeatherConditionVisualizer simMode={simMode} params={draftParams} />
+
+        {/* Parameter Sliders in 3D Floating Tiles */}
         {simMode === 'weather' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-5">
             <ParameterSlider
@@ -397,23 +393,23 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
             <Gauge className={`w-4 h-4 shrink-0 ${anyBreached ? 'text-rose-400' : 'text-emerald-400'}`} />
             <span className={anyBreached ? 'text-rose-300 font-medium' : 'text-emerald-300 font-medium'}>
               {anyBreached
-                ? 'Threshold Breach Detected — Ready to trigger disruption & calculate recovery options'
-                : 'Parameters Within Nominal Envelope — Adjust sliders beyond limits to trigger a disruption'}
+                ? 'Threshold Breach Detected — Ready to Dispatch Recovery Pipeline'
+                : 'Parameters Within Nominal Envelope — Adjust sliders beyond limits to trigger autonomous agents'}
             </span>
           </div>
 
           <button
             type="button"
-            disabled={isSimulating}
+            disabled={isSimulating || !streamConnected}
             onClick={() => onSimulateFromParams(simMode, draftParams)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-md gloss-primary text-white disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-md gloss-primary text-white disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0"
           >
             <span>
-              {isSimulating
-                ? 'Evaluating & Writing to SQLite...'
-                : anyBreached
-                ? 'Trigger Disruption from Parameters'
-                : 'Save Nominal Reading'}
+              {!streamConnected
+                ? 'Operations Link Standby'
+                : isSimulating
+                ? 'Running Recovery Agents...'
+                : 'Dispatch Autonomous Pipeline'}
             </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
@@ -424,238 +420,236 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
             {simulationNotice}
           </div>
         )}
-      </section>
+      </HoloCard3D>
 
       {/* Filter & Search Toolbar */}
-      <div className="glass-panel-subtle rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md self-start">
-          {(
-            [
-              { id: 'all', label: 'All Feeds' },
-              { id: 'weather', label: 'Weather' },
-              { id: 'asset_health', label: 'Asset Health' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSourceFilter(tab.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                sourceFilter === tab.id
-                  ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      <HoloCard3D intensity="subtle" className="px-4 py-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md self-start">
+            {(
+              [
+                { id: 'all', label: 'All Feeds' },
+                { id: 'weather', label: 'Weather' },
+                { id: 'asset_health', label: 'Asset Health' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSourceFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  sourceFilter === tab.id
+                    ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter by ID, hub, or fault..."
-            className="w-full pl-9 pr-3 py-1.5 text-sm bg-black/35 border border-white/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
-          />
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by ID, hub, or fault..."
+              className="w-full pl-9 pr-3 py-1.5 text-sm bg-black/35 border border-white/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+            />
+          </div>
         </div>
-      </div>
+      </HoloCard3D>
 
       {/* Main 2-Column Split: Event Stream Table + Telemetry Inspector */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Feed Table */}
-        <div className="lg:col-span-7 glass-panel rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">
-              Persisted Disruption Feed ({filteredEvents.length})
-            </h2>
-            <span className="text-xs text-slate-400">
-              Stored in SQLite · Click row to inspect
-            </span>
-          </div>
-
-          {filteredEvents.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="text-sm font-medium text-slate-200">
-                No disruption events match the current filter.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSourceFilter('all');
-                  setSearchQuery('');
-                }}
-                className="mt-4 px-4 py-2 text-xs font-medium gloss-secondary text-white rounded-md"
-              >
-                Reset Feed Filters
-              </button>
+        <div className="lg:col-span-7">
+          <HoloCard3D intensity="subtle" className="overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">
+                Disruption Feed ({filteredEvents.length})
+              </h2>
+              <span className="text-xs text-slate-400">
+                Click row to inspect
+              </span>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
-                    <th className="py-2.5 px-4 whitespace-nowrap">Event ID</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Source</th>
-                    <th className="py-2.5 px-3">Disruption & Corridor</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Severity</th>
-                    <th className="py-2.5 px-4 text-right whitespace-nowrap">Detected</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
-                  {filteredEvents.map((evt) => {
-                    const isSelected = evt.id === selectedEvent.id;
-                    const severityColor =
-                      evt.severity === 'Critical'
-                        ? 'text-rose-400'
-                        : evt.severity === 'High'
-                        ? 'text-amber-400'
-                        : 'text-sky-300';
 
-                    return (
-                      <tr
-                        key={evt.id}
-                        onClick={() => onSelectEvent(evt.id)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-sky-500/15'
-                            : 'hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <td className="py-3 px-4 font-mono text-xs font-semibold text-sky-300 whitespace-nowrap tabular-nums">
-                          {evt.id}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
-                            {evt.source === 'weather' ? (
-                              <CloudLightning className="w-3.5 h-3.5 text-sky-400" />
-                            ) : (
-                              <Wrench className="w-3.5 h-3.5 text-amber-400" />
-                            )}
-                            <span>
-                              {evt.source === 'weather' ? 'Weather' : 'Asset Health'}
+            {filteredEvents.length === 0 ? (
+              <div className="p-10 text-center">
+                <p className="text-sm font-medium text-slate-200">
+                  No disruption events loaded yet.
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Ensure the operations backend service is running or adjust filters.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+                      <th className="py-2.5 px-4 whitespace-nowrap">Event ID</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Source</th>
+                      <th className="py-2.5 px-3">Disruption & Corridor</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Severity</th>
+                      <th className="py-2.5 px-4 text-right whitespace-nowrap">Detected</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06] text-sm">
+                    {filteredEvents.map((evt) => {
+                      const isSelected = selectedEvent?.id === evt.id;
+                      const severityColor =
+                        evt.severity === 'Critical'
+                          ? 'text-rose-400'
+                          : evt.severity === 'High'
+                          ? 'text-amber-400'
+                          : 'text-sky-300';
+
+                      return (
+                        <tr
+                          key={evt.id}
+                          onClick={() => onSelectEvent(evt.id)}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected ? 'bg-sky-500/15' : 'hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-sky-300 whitespace-nowrap tabular-nums">
+                            {evt.id}
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                              {evt.source === 'weather' ? (
+                                <CloudLightning className="w-3.5 h-3.5 text-sky-400" />
+                              ) : (
+                                <Wrench className="w-3.5 h-3.5 text-amber-400" />
+                              )}
+                              <span>{evt.source === 'weather' ? 'Weather' : 'Asset Health'}</span>
                             </span>
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 min-w-[220px]">
-                          <div className="font-medium text-slate-100 text-xs leading-snug">
-                            {evt.title}
-                          </div>
-                          <div className="text-xs text-slate-400 mt-0.5">
-                            {evt.location} · {evt.lifecycle}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 text-xs font-semibold ${severityColor}`}
-                          >
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                            <span>{evt.severity}</span>
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-xs text-slate-400 whitespace-nowrap tabular-nums">
-                          {evt.detectedAt}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                          </td>
+                          <td className="py-3 px-3 min-w-[220px]">
+                            <div className="font-medium text-slate-100 text-xs leading-snug">
+                              {evt.title}
+                            </div>
+                            <div className="text-xs text-slate-400 mt-0.5">
+                              {evt.location} · {evt.lifecycle}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1 text-xs font-semibold ${severityColor}`}>
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              <span>{evt.severity}</span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-400 whitespace-nowrap tabular-nums">
+                            {evt.detectedAt}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </HoloCard3D>
         </div>
 
         {/* Right: Telemetry Inspector */}
-        <div className="lg:col-span-5 glass-panel rounded-xl p-5 space-y-5">
-          <div>
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-              <span className="font-mono font-semibold text-sky-300">
-                {selectedEvent.id}
-              </span>
-              <span className="truncate">{selectedEvent.sourceName}</span>
-            </div>
-            <h2 className="mt-1.5 text-lg font-semibold text-white leading-snug">
-              {selectedEvent.title}
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              {selectedEvent.location} · Detected at {selectedEvent.detectedAt}
-            </p>
-            <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-              {selectedEvent.summary}
-            </p>
-          </div>
-
-          {/* Threshold Telemetry Table */}
-          <div className="pt-4 border-t border-white/10">
-            <h3 className="text-xs font-semibold text-slate-200 mb-3">
-              Recorded Parameter Thresholds
-            </h3>
-            <div className="divide-y divide-white/[0.07] border border-white/10 rounded-lg bg-black/25">
-              {selectedEvent.metrics.map((metric) => (
-                <div
-                  key={metric.label}
-                  className="px-3.5 py-2.5 flex items-center justify-between gap-4 text-xs"
-                >
-                  <div>
-                    <div className="font-medium text-slate-200">{metric.label}</div>
-                    <div className="text-slate-400">Limit: {metric.threshold}</div>
+        <div className="lg:col-span-5">
+          <HoloCard3D intensity="subtle" className="p-5 space-y-5">
+            {selectedEvent ? (
+              <>
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                    <span className="font-mono font-semibold text-sky-300">
+                      {selectedEvent.id}
+                    </span>
+                    <span className="truncate">{selectedEvent.sourceName}</span>
                   </div>
-                  <div className="text-right">
-                    <div
-                      className={`font-mono font-semibold tabular-nums ${
-                        metric.breached ? 'text-rose-400' : 'text-slate-100'
-                      }`}
-                    >
-                      {metric.value}
+                  <h2 className="mt-1.5 text-lg font-semibold text-white leading-snug">
+                    {selectedEvent.title}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {selectedEvent.location} · Detected at {selectedEvent.detectedAt}
+                  </p>
+                  <p className="mt-3 text-sm text-slate-300 leading-relaxed">
+                    {selectedEvent.summary}
+                  </p>
+                </div>
+
+                <div className="pt-4 border-t border-white/10">
+                  <h3 className="text-xs font-semibold text-slate-200 mb-3">
+                    Recorded Parameter Thresholds
+                  </h3>
+                  <div className="space-y-2">
+                    {selectedEvent.metrics.map((metric) => (
+                      <div
+                        key={metric.label}
+                        className="tile-3d rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-4 text-xs"
+                      >
+                        <div>
+                          <div className="font-medium text-slate-200">{metric.label}</div>
+                          <div className="text-slate-400">Limit: {metric.threshold}</div>
+                        </div>
+                        <div className="text-right">
+                          <div
+                            className={`font-mono font-semibold tabular-nums ${
+                              metric.breached ? 'text-rose-400' : 'text-slate-100'
+                            }`}
+                          >
+                            {metric.value}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            {metric.breached ? 'Threshold Breached' : 'Within Limit'}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-white/10">
+                  <h3 className="text-xs font-semibold text-slate-200 mb-2.5">
+                    Computed Operational Footprint
+                  </h3>
+                  <div className="grid grid-cols-3 gap-3 text-xs">
+                    <div className="tile-3d rounded-lg p-3">
+                      <div className="text-slate-400">Services</div>
+                      <div className="mt-0.5 text-lg font-mono font-semibold text-white tabular-nums">
+                        {totalServices}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-400">
-                      {metric.breached ? 'Threshold Breached' : 'Within Limit'}
+                    <div className="tile-3d rounded-lg p-3">
+                      <div className="text-slate-400">Travelers</div>
+                      <div className="mt-0.5 text-lg font-mono font-semibold text-white tabular-nums">
+                        {totalPax.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="tile-3d rounded-lg p-3">
+                      <div className="text-slate-400">Crew At Risk</div>
+                      <div className="mt-0.5 text-lg font-mono font-semibold text-amber-400 tabular-nums">
+                        {crewAtRisk}
+                      </div>
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* Preliminary Impact Footprint */}
-          <div className="pt-4 border-t border-white/10">
-            <h3 className="text-xs font-semibold text-slate-200 mb-2.5">
-              Computed Operational Footprint
-            </h3>
-            <div className="grid grid-cols-3 gap-4 text-xs">
-              <div>
-                <div className="text-slate-400">Services</div>
-                <div className="mt-0.5 text-lg font-mono font-semibold text-white tabular-nums">
-                  {totalServices}
+                <div className="pt-4 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={onProceedToImpact}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium gloss-primary text-white rounded-md transition-all"
+                  >
+                    <span>Proceed to Impacted Operations</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
+              </>
+            ) : (
+              <div className="text-sm text-slate-400 py-8 text-center">
+                Select a disruption event or trigger a threshold breach above.
               </div>
-              <div>
-                <div className="text-slate-400">Travelers</div>
-                <div className="mt-0.5 text-lg font-mono font-semibold text-white tabular-nums">
-                  {totalPax.toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-400">Crew At Risk</div>
-                <div className="mt-0.5 text-lg font-mono font-semibold text-amber-400 tabular-nums">
-                  {crewAtRisk}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-white/10">
-            <button
-              type="button"
-              onClick={onProceedToImpact}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium gloss-primary text-white rounded-md transition-all"
-            >
-              <span>Inspect Impacted Flights, Trains, Crew & Travelers</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+            )}
+          </HoloCard3D>
         </div>
       </div>
     </div>
@@ -685,7 +679,7 @@ const ParameterSlider: React.FC<ParameterSliderProps> = ({
   value,
   onChange,
 }) => (
-  <div className="space-y-2 bg-black/25 border border-white/10 rounded-lg p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+  <div className="tile-3d space-y-2 rounded-lg p-3.5">
     <div className="flex items-center justify-between gap-2 text-xs">
       <span className="font-medium text-slate-300 truncate">{label}</span>
       <span

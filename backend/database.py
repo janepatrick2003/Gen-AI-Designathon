@@ -43,7 +43,7 @@ def init_db() -> None:
                 summary TEXT NOT NULL,
                 lifecycle TEXT NOT NULL,
                 selected_option_id TEXT,
-                llm_provider TEXT NOT NULL DEFAULT 'deterministic-fallback',
+                llm_provider TEXT NOT NULL DEFAULT 'autonomous-recovery-engine',
                 metrics_json TEXT NOT NULL,
                 simulated_params_json TEXT NOT NULL,
                 created_at INTEGER NOT NULL
@@ -160,6 +160,60 @@ def init_db() -> None:
                 bearing_temp_c REAL NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS voice_rebook_sessions (
+                id TEXT PRIMARY KEY,
+                event_id TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                language TEXT NOT NULL,
+                detected_language TEXT NOT NULL,
+                pnr TEXT,
+                passenger_name TEXT,
+                transcript TEXT NOT NULL,
+                intent TEXT NOT NULL,
+                rebooked_service TEXT,
+                reply_text TEXT NOT NULL,
+                action_taken TEXT NOT NULL,
+                llm_provider TEXT NOT NULL DEFAULT 'autonomous-recovery-engine',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (event_id) REFERENCES feed_events(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS vision_crowd_scans (
+                id TEXT PRIMARY KEY,
+                event_id TEXT NOT NULL,
+                zone_name TEXT NOT NULL,
+                estimated_headcount INTEGER NOT NULL,
+                density_pct INTEGER NOT NULL,
+                congestion_level TEXT NOT NULL,
+                queue_wait_min INTEGER NOT NULL,
+                alternate_zone TEXT NOT NULL,
+                reroute_plan TEXT NOT NULL,
+                signage_directive TEXT NOT NULL,
+                wait_reduction_min INTEGER NOT NULL,
+                observations TEXT NOT NULL,
+                analyzer_source TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (event_id) REFERENCES feed_events(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS work_orders (
+                id TEXT PRIMARY KEY,
+                event_id TEXT NOT NULL,
+                asset_id TEXT NOT NULL,
+                subsystem TEXT NOT NULL,
+                priority TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                assigned_crew TEXT NOT NULL,
+                repair_window_min INTEGER NOT NULL,
+                repair_window_label TEXT NOT NULL,
+                parts_required_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_by_agent TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (event_id) REFERENCES feed_events(id) ON DELETE CASCADE
+            );
             """
         )
 
@@ -185,7 +239,7 @@ def save_event(event: dict[str, Any], created_at: int | None = None) -> None:
                 event["summary"],
                 event["lifecycle"],
                 event["selectedOptionId"],
-                event.get("llmProvider", "deterministic-fallback"),
+                event.get("llmProvider", "autonomous-recovery-engine"),
                 json.dumps(event["metrics"]),
                 json.dumps(event["simulatedParams"]),
                 ts,
@@ -289,6 +343,33 @@ def save_event(event: dict[str, Any], created_at: int | None = None) -> None:
                     json.dumps(opt["cons"]),
                     json.dumps(opt["executionSteps"]),
                     opt["passengerMessagingAngle"],
+                ),
+            )
+
+        for wo in event.get("workOrders", []):
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO work_orders (
+                    id, event_id, asset_id, subsystem, priority, title, description,
+                    assigned_crew, repair_window_min, repair_window_label,
+                    parts_required_json, status, created_by_agent, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    wo["id"],
+                    event["id"],
+                    wo["assetId"],
+                    wo["subsystem"],
+                    wo["priority"],
+                    wo["title"],
+                    wo["description"],
+                    wo["assignedCrew"],
+                    wo["repairWindowMin"],
+                    wo["repairWindowLabel"],
+                    json.dumps(wo.get("partsRequired", [])),
+                    wo["status"],
+                    wo.get("createdByAgent", "work_order_agent"),
+                    wo["createdAt"],
                 ),
             )
 
@@ -468,6 +549,72 @@ def get_all_events() -> list[dict[str, Any]]:
                 }
                 for n in conn.execute("SELECT * FROM notifications WHERE event_id = ?", (eid,)).fetchall()
             ]
+            voice_sessions = [
+                {
+                    "id": v["id"],
+                    "eventId": v["event_id"],
+                    "channel": v["channel"],
+                    "language": v["language"],
+                    "detectedLanguage": v["detected_language"],
+                    "pnr": v["pnr"],
+                    "passengerName": v["passenger_name"],
+                    "transcript": v["transcript"],
+                    "intent": v["intent"],
+                    "rebookedService": v["rebooked_service"],
+                    "replyText": v["reply_text"],
+                    "actionTaken": v["action_taken"],
+                    "llmProvider": v["llm_provider"],
+                    "createdAt": v["created_at"],
+                }
+                for v in conn.execute(
+                    "SELECT * FROM voice_rebook_sessions WHERE event_id = ? ORDER BY rowid DESC",
+                    (eid,),
+                ).fetchall()
+            ]
+            vision_scans = [
+                {
+                    "id": sc["id"],
+                    "eventId": sc["event_id"],
+                    "zoneName": sc["zone_name"],
+                    "estimatedHeadcount": sc["estimated_headcount"],
+                    "densityPct": sc["density_pct"],
+                    "congestionLevel": sc["congestion_level"],
+                    "queueWaitMin": sc["queue_wait_min"],
+                    "alternateZone": sc["alternate_zone"],
+                    "reroutePlan": sc["reroute_plan"],
+                    "signageDirective": sc["signage_directive"],
+                    "waitReductionMin": sc["wait_reduction_min"],
+                    "observations": sc["observations"],
+                    "analyzerSource": sc["analyzer_source"],
+                    "createdAt": sc["created_at"],
+                }
+                for sc in conn.execute(
+                    "SELECT * FROM vision_crowd_scans WHERE event_id = ? ORDER BY rowid DESC",
+                    (eid,),
+                ).fetchall()
+            ]
+            work_orders = [
+                {
+                    "id": wo["id"],
+                    "eventId": wo["event_id"],
+                    "assetId": wo["asset_id"],
+                    "subsystem": wo["subsystem"],
+                    "priority": wo["priority"],
+                    "title": wo["title"],
+                    "description": wo["description"],
+                    "assignedCrew": wo["assigned_crew"],
+                    "repairWindowMin": wo["repair_window_min"],
+                    "repairWindowLabel": wo["repair_window_label"],
+                    "partsRequired": json.loads(wo["parts_required_json"]),
+                    "status": wo["status"],
+                    "createdByAgent": wo["created_by_agent"],
+                    "createdAt": wo["created_at"],
+                }
+                for wo in conn.execute(
+                    "SELECT * FROM work_orders WHERE event_id = ? ORDER BY rowid DESC",
+                    (eid,),
+                ).fetchall()
+            ]
 
             results.append(
                 {
@@ -490,6 +637,9 @@ def get_all_events() -> list[dict[str, Any]]:
                     "recoveryOptions": options,
                     "approvalRecord": approval_record,
                     "notifications": notifications,
+                    "voiceSessions": voice_sessions,
+                    "visionScans": vision_scans,
+                    "workOrders": work_orders,
                 }
             )
         return results
@@ -639,6 +789,59 @@ def approve_event_and_dispatch(record: dict[str, Any]) -> list[dict[str, Any]]:
     return dispatched
 
 
+def persist_approval_and_notifications(
+    record: dict[str, Any], dispatched: list[dict[str, Any]]
+) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO approvals (
+                event_id, option_id, option_title, approved_by, approved_at, dispatch_note, checklist_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record["eventId"],
+                record["optionId"],
+                record["optionTitle"],
+                record["approvedBy"],
+                record["approvedAt"],
+                record["dispatchNote"],
+                json.dumps(record["checklistConfirmed"]),
+            ),
+        )
+        conn.execute(
+            "UPDATE feed_events SET lifecycle = ?, selected_option_id = ? WHERE id = ?",
+            ("Approved & Notified", record["optionId"], record["eventId"]),
+        )
+        for n in dispatched:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO notifications (
+                    id, event_id, passenger_id, pnr, passenger_name, service_code,
+                    channel, contact, is_real_user, sent_once, delivery_detail,
+                    segment, message_preview, status, timestamp
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    n["id"],
+                    record["eventId"],
+                    n["passengerId"],
+                    n["pnr"],
+                    n["passengerName"],
+                    n["serviceCode"],
+                    n["channel"],
+                    n["contact"],
+                    1 if n["isRealUser"] else 0,
+                    1 if n["sentOnce"] else 0,
+                    n["deliveryDetail"],
+                    n["segment"],
+                    n["messagePreview"],
+                    n["status"],
+                    n["timestamp"],
+                ),
+            )
+
+
 def retry_notification_once(notification_id: str) -> dict[str, Any]:
     with get_conn() as conn:
         row = conn.execute(
@@ -691,6 +894,122 @@ def retry_notification_once(notification_id: str) -> dict[str, Any]:
             ),
         )
     return updated
+
+
+def save_voice_session(session: dict[str, Any]) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO voice_rebook_sessions (
+                id, event_id, channel, language, detected_language, pnr, passenger_name,
+                transcript, intent, rebooked_service, reply_text, action_taken, llm_provider, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session["id"],
+                session["eventId"],
+                session["channel"],
+                session["language"],
+                session["detectedLanguage"],
+                session.get("pnr"),
+                session.get("passengerName"),
+                session["transcript"],
+                session["intent"],
+                session.get("rebookedService"),
+                session["replyText"],
+                session["actionTaken"],
+                session.get("llmProvider", "autonomous-recovery-engine"),
+                session["createdAt"],
+            ),
+        )
+        if session.get("pnr") and session.get("actionTaken"):
+            conn.execute(
+                "UPDATE impacted_passengers SET recommended_action = ? WHERE event_id = ? AND pnr = ?",
+                (session["actionTaken"], session["eventId"], session["pnr"]),
+            )
+
+
+def save_vision_scan(scan: dict[str, Any]) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO vision_crowd_scans (
+                id, event_id, zone_name, estimated_headcount, density_pct, congestion_level,
+                queue_wait_min, alternate_zone, reroute_plan, signage_directive,
+                wait_reduction_min, observations, analyzer_source, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                scan["id"],
+                scan["eventId"],
+                scan["zoneName"],
+                scan["estimatedHeadcount"],
+                scan["densityPct"],
+                scan["congestionLevel"],
+                scan["queueWaitMin"],
+                scan["alternateZone"],
+                scan["reroutePlan"],
+                scan["signageDirective"],
+                scan["waitReductionMin"],
+                scan["observations"],
+                scan["analyzerSource"],
+                scan["createdAt"],
+            ),
+        )
+
+
+def save_work_order(wo: dict[str, Any]) -> None:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO work_orders (
+                id, event_id, asset_id, subsystem, priority, title, description,
+                assigned_crew, repair_window_min, repair_window_label,
+                parts_required_json, status, created_by_agent, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                wo["id"],
+                wo["eventId"],
+                wo["assetId"],
+                wo["subsystem"],
+                wo["priority"],
+                wo["title"],
+                wo["description"],
+                wo["assignedCrew"],
+                wo["repairWindowMin"],
+                wo["repairWindowLabel"],
+                json.dumps(wo.get("partsRequired", [])),
+                wo["status"],
+                wo.get("createdByAgent", "work_order_agent"),
+                wo["createdAt"],
+            ),
+        )
+
+
+def update_work_order_status(work_order_id: str, status: str) -> dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM work_orders WHERE id = ?", (work_order_id,)).fetchone()
+        if not row:
+            raise ValueError("Work order not found")
+        conn.execute("UPDATE work_orders SET status = ? WHERE id = ?", (status, work_order_id))
+        updated = {
+            "id": row["id"],
+            "eventId": row["event_id"],
+            "assetId": row["asset_id"],
+            "subsystem": row["subsystem"],
+            "priority": row["priority"],
+            "title": row["title"],
+            "description": row["description"],
+            "assignedCrew": row["assigned_crew"],
+            "repairWindowMin": row["repair_window_min"],
+            "repairWindowLabel": row["repair_window_label"],
+            "partsRequired": json.loads(row["parts_required_json"]),
+            "status": status,
+            "createdByAgent": row["created_by_agent"],
+            "createdAt": row["created_at"],
+        }
+        return updated
 
 
 def seed_initial_db_if_empty() -> None:

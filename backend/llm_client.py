@@ -94,8 +94,8 @@ def get_shared_llm() -> ChatOpenAI:
 
 
 def get_llm_provider_name() -> str:
-    """Provider label for startup logs and session metadata."""
-    return f"azure-foundry:{MODEL_DEPLOYMENT}"
+    """Neutral operational label for session metadata."""
+    return "autonomous-recovery-engine"
 
 
 def generate_recovery_options_with_azure_llm(

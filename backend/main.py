@@ -1,9 +1,9 @@
+import json
 import os
-import random
 from typing import Any, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import uvicorn
@@ -16,18 +16,29 @@ from database import (  # noqa: E402
     get_all_events,
     get_next_event_id,
     get_station_telemetry,
+    persist_approval_and_notifications,
     retry_notification_once,
     save_event,
     save_station_telemetry,
+    save_vision_scan,
+    save_voice_session,
+    save_work_order,
     seed_initial_db_if_empty,
     update_event_lifecycle,
+    update_work_order_status,
+)
+from langgraph_agents import (  # noqa: E402
+    run_dispatch_langgraph,
+    run_disruption_langgraph,
+    run_vision_crowd_langgraph,
+    run_voice_rebook_langgraph,
+    run_work_order_langgraph,
 )
 from llm_client import get_llm_provider_name  # noqa: E402
-from simulation_engine import evaluate_disruption_from_params  # noqa: E402
 
 seed_initial_db_if_empty()
 
-app = FastAPI(title="Meridian Dispatch API", version="1.0.0")
+app = FastAPI(title="Meridian Dispatch API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -43,6 +54,32 @@ app.add_middleware(
 )
 
 
+class ConnectionManager:
+    def __init__(self) -> None:
+        self.active_connections: list[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket) -> None:
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket) -> None:
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+    async def broadcast(self, payload: dict[str, Any]) -> None:
+        dead: list[WebSocket] = []
+        for connection in self.active_connections:
+            try:
+                await connection.send_json(payload)
+            except Exception:
+                dead.append(connection)
+        for d in dead:
+            self.disconnect(d)
+
+
+ws_manager = ConnectionManager()
+
+
 class WeatherParamsModel(BaseModel):
     hubCode: Literal["DEN", "ORD", "EWR", "SEA", "BOS"] = "DEN"
     crosswindKt: float = 56
@@ -53,15 +90,6 @@ class WeatherParamsModel(BaseModel):
     catenaryVoltageKv: float = 24.8
     hydraulicPsi: int = 3020
     bearingTempC: float = 62
-
-
-class SimulateRequest(BaseModel):
-    source: Literal["weather", "asset_health"] = "weather"
-    params: WeatherParamsModel
-
-
-class PulseRequest(BaseModel):
-    triggerDisruption: bool = False
 
 
 class LifecycleRequest(BaseModel):
@@ -92,12 +120,15 @@ class ApprovalRequest(BaseModel):
     checklistConfirmed: dict[str, bool]
 
 
+class WorkOrderStatusRequest(BaseModel):
+    status: Literal["Dispatched", "In Progress", "Completed"]
+
+
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
-        "llmProvider": get_llm_provider_name(),
-        "database": "sqlite3",
+        "service": "Meridian Dispatch Operations Engine",
     }
 
 
@@ -105,7 +136,6 @@ def health_check() -> dict[str, Any]:
 def list_events() -> dict[str, Any]:
     return {
         "events": get_all_events(),
-        "llmProvider": get_llm_provider_name(),
     }
 
 
@@ -114,120 +144,55 @@ def read_station() -> dict[str, Any]:
     return {"station": get_station_telemetry()}
 
 
-@app.post("/api/telemetry/simulate")
-def simulate_disruption(req: SimulateRequest) -> dict[str, Any]:
-    params = req.params.model_dump()
-    station = save_station_telemetry(params)
-
-    has_weather_breach = (
-        params["crosswindKt"] > 35
-        or params["windShearKt"] > 15
-        or params["rvrFt"] < 2400
-        or params["icingMm"] > 4
-    )
-    has_asset_breach = (
-        params["catenaryVoltageKv"] < 21
-        or params["hydraulicPsi"] < 2800
-        or params["bearingTempC"] > 85
-    )
-
-    effective_source = req.source
-    if req.source == "weather" and not has_weather_breach and has_asset_breach:
-        effective_source = "asset_health"
-    elif req.source == "asset_health" and not has_asset_breach and has_weather_breach:
-        effective_source = "weather"
-
-    if not has_weather_breach and not has_asset_breach:
-        return {
-            "station": station,
-            "breached": False,
-            "event": None,
-            "message": "Telemetry parameters saved within nominal envelope. Breach a threshold to trigger a disruption.",
-        }
-
-    new_id = get_next_event_id()
-    event = evaluate_disruption_from_params(
-        event_id=new_id,
-        source=effective_source,
-        params=params,
-        use_llm=True,
-    )
-    save_event(event)
-    return {
-        "station": station,
-        "breached": True,
-        "event": event,
-    }
-
-
-@app.post("/api/telemetry/pulse")
-def pulse_telemetry(req: PulseRequest) -> dict[str, Any]:
-    current = get_station_telemetry()
-    if req.triggerDisruption:
-        next_wind = max(46, min(68, round(current["crosswindKt"] + random.uniform(-4, 10))))
-        next_shear = max(19, min(36, round(current["windShearKt"] + random.uniform(-2, 6))))
-        next_rvr = min(1800, max(600, round(current["rvrFt"] + random.uniform(-250, 150))))
-    else:
-        next_wind = max(12, min(68, round(current["crosswindKt"] + random.uniform(-3, 5))))
-        next_shear = max(4, min(36, round(current["windShearKt"] + random.uniform(-3, 3))))
-        next_rvr = max(600, min(6000, round(current["rvrFt"] + random.uniform(-250, 250))))
-
-    updated_params = {
-        "hubCode": current["hubCode"],
-        "crosswindKt": next_wind,
-        "windShearKt": next_shear,
-        "rvrFt": next_rvr,
-        "icingMm": current["icingMm"],
-        "temperatureC": current["temperatureC"],
-        "catenaryVoltageKv": current["catenaryVoltageKv"],
-        "hydraulicPsi": current["hydraulicPsi"],
-        "bearingTempC": current["bearingTempC"],
-    }
-    station = save_station_telemetry(updated_params)
-
-    if req.triggerDisruption:
-        hub_choice = random.choice(["DEN", "SEA", "ORD", "EWR", "BOS"])
-        pulse_params = {**updated_params, "hubCode": hub_choice}
-        new_id = get_next_event_id()
-        event = evaluate_disruption_from_params(
-            event_id=new_id,
-            source="weather",
-            params=pulse_params,
-            use_llm=True,
-        )
-        save_event(event)
-        return {"station": station, "event": event}
-
-    return {"station": station, "event": None}
-
-
 @app.patch("/api/events/{event_id}/lifecycle")
-def patch_lifecycle(event_id: str, req: LifecycleRequest) -> dict[str, Any]:
+async def patch_lifecycle(event_id: str, req: LifecycleRequest) -> dict[str, Any]:
     update_event_lifecycle(event_id, req.lifecycle, req.selectedOptionId)
+    await ws_manager.broadcast({
+        "type": "event:updated",
+        "eventId": event_id,
+        "lifecycle": req.lifecycle,
+        "selectedOptionId": req.selectedOptionId,
+    })
     return {"ok": True}
 
 
 @app.post("/api/events/{event_id}/passengers")
-def add_real_passenger(event_id: str, req: AddRealPassengerRequest) -> dict[str, Any]:
+async def add_real_passenger(event_id: str, req: AddRealPassengerRequest) -> dict[str, Any]:
     passenger = add_real_passenger_to_event(event_id, req.model_dump())
+    await ws_manager.broadcast({
+        "type": "passenger:added",
+        "eventId": event_id,
+        "passenger": passenger,
+    })
     return {"ok": True, "passenger": passenger}
 
 
 @app.post("/api/events/{event_id}/approve")
-def approve_plan(event_id: str, req: ApprovalRequest) -> dict[str, Any]:
+async def approve_plan_rest(event_id: str, req: ApprovalRequest) -> dict[str, Any]:
     if req.eventId != event_id:
         raise HTTPException(status_code=400, detail="Mismatched event ID")
     try:
         notifications = approve_event_and_dispatch(req.model_dump())
+        await ws_manager.broadcast({
+            "type": "dispatch:completed",
+            "eventId": event_id,
+            "approvalRecord": req.model_dump(),
+            "notifications": notifications,
+        })
         return {"ok": True, "notifications": notifications}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post("/api/notifications/{notification_id}/resend")
-def resend_notification(notification_id: str) -> dict[str, Any]:
+async def resend_notification(notification_id: str) -> dict[str, Any]:
     try:
         updated = retry_notification_once(notification_id)
+        await ws_manager.broadcast({
+            "type": "notification:dispatched",
+            "notification": updated,
+            "message": f"Retry result for {updated['passengerName']}: {updated['status']}",
+        })
         return {"ok": True, "notification": updated}
     except PermissionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -235,8 +200,245 @@ def resend_notification(notification_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.patch("/api/work-orders/{work_order_id}")
+async def patch_work_order_status(
+    work_order_id: str, req: WorkOrderStatusRequest
+) -> dict[str, Any]:
+    try:
+        updated = update_work_order_status(work_order_id, req.status)
+        await ws_manager.broadcast({
+            "type": "work_order:updated",
+            "eventId": updated["eventId"],
+            "workOrder": updated,
+        })
+        return {"ok": True, "workOrder": updated}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.websocket("/ws/agents")
+async def agents_websocket(websocket: WebSocket) -> None:
+    await ws_manager.connect(websocket)
+    await websocket.send_json({
+        "type": "ws:connected",
+        "message": "Live Autonomous Operations Stream Connected",
+    })
+
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            payload = json.loads(raw)
+            action = payload.get("action")
+
+            if action == "run_disruption_graph":
+                source = "asset_health" if payload.get("source") == "asset_health" else "weather"
+                params_model = WeatherParamsModel(**(payload.get("params") or {}))
+                params = params_model.model_dump()
+                station = save_station_telemetry(params)
+
+                has_weather_breach = (
+                    params["crosswindKt"] > 35
+                    or params["windShearKt"] > 15
+                    or params["rvrFt"] < 2400
+                    or params["icingMm"] > 4
+                )
+                has_asset_breach = (
+                    params["catenaryVoltageKv"] < 21
+                    or params["hydraulicPsi"] < 2800
+                    or params["bearingTempC"] > 85
+                )
+
+                effective_source = source
+                if source == "weather" and not has_weather_breach and has_asset_breach:
+                    effective_source = "asset_health"
+                elif source == "asset_health" and not has_asset_breach and has_weather_breach:
+                    effective_source = "weather"
+
+                if not has_weather_breach and not has_asset_breach:
+                    await websocket.send_json({
+                        "type": "graph:nominal",
+                        "station": station,
+                        "message": "Telemetry parameters are within nominal thresholds. Breach a limit to trigger autonomous recovery agents.",
+                    })
+                    continue
+
+                new_id = get_next_event_id()
+
+                async def emit_to_clients(msg: dict[str, Any]) -> None:
+                    await ws_manager.broadcast({"eventId": new_id, **msg})
+
+                try:
+                    generated_event = await run_disruption_langgraph(
+                        event_id=new_id,
+                        source=effective_source,
+                        params=params,
+                        emit=emit_to_clients,
+                    )
+                    save_event(generated_event)
+                    await ws_manager.broadcast({
+                        "type": "graph:disruption_ready",
+                        "station": station,
+                        "event": generated_event,
+                    })
+                except Exception:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Disruption pipeline encountered an unexpected error. Please retry.",
+                    })
+
+            elif action == "run_dispatch_graph":
+                record = payload.get("approval") or {}
+                event_id = record.get("eventId")
+                option_id = record.get("optionId")
+                events = get_all_events()
+                event = next((e for e in events if e["id"] == event_id), None)
+                if not event:
+                    await websocket.send_json({"type": "graph:error", "message": "Event not found"})
+                    continue
+                option = next((o for o in event["recoveryOptions"] if o["id"] == option_id), None)
+                if not option:
+                    await websocket.send_json({"type": "graph:error", "message": "Option not found"})
+                    continue
+
+                existing_sent_map = {
+                    n["passengerId"]: bool(n.get("sentOnce")) for n in event.get("notifications", [])
+                }
+
+                async def emit_dispatch(msg: dict[str, Any]) -> None:
+                    await ws_manager.broadcast({"eventId": event_id, **msg})
+
+                try:
+                    dispatched = await run_dispatch_langgraph(
+                        event=event,
+                        option=option,
+                        approval_record=record,
+                        existing_sent_map=existing_sent_map,
+                        emit=emit_dispatch,
+                    )
+                    persist_approval_and_notifications(record, dispatched)
+                    await ws_manager.broadcast({
+                        "type": "dispatch:completed",
+                        "eventId": event_id,
+                        "approvalRecord": record,
+                        "notifications": dispatched,
+                    })
+                except ValueError as exc:
+                    await websocket.send_json({"type": "graph:error", "message": str(exc)})
+
+            elif action == "run_voice_rebook_graph":
+                event_id = str(payload.get("eventId", "")).strip()
+                channel = "Phone" if payload.get("channel") == "Phone" else "Kiosk"
+                language = str(payload.get("language", "en-US")).strip()[:16]
+                transcript = str(payload.get("transcript", "")).strip()
+                pnr_hint = str(payload.get("pnr", "")).strip()[:10]
+                if not transcript:
+                    await websocket.send_json({"type": "graph:error", "message": "Voice transcript cannot be empty."})
+                    continue
+                events = get_all_events()
+                event = next((e for e in events if e["id"] == event_id), None)
+                if not event:
+                    await websocket.send_json({"type": "graph:error", "message": "Event not found for voice session."})
+                    continue
+
+                async def emit_voice(msg: dict[str, Any]) -> None:
+                    await ws_manager.broadcast({"eventId": event_id, **msg})
+
+                try:
+                    session = await run_voice_rebook_langgraph(
+                        event=event,
+                        channel=channel,
+                        language=language,
+                        transcript=transcript,
+                        pnr_hint=pnr_hint,
+                        emit=emit_voice,
+                    )
+                    save_voice_session(session)
+                    await ws_manager.broadcast({
+                        "type": "voice:rebook_completed",
+                        "eventId": event_id,
+                        "session": session,
+                    })
+                except Exception:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Voice rebooking pipeline encountered an error. Please retry.",
+                    })
+
+            elif action == "run_vision_crowd_graph":
+                event_id = str(payload.get("eventId", "")).strip()
+                zone_name = str(payload.get("zoneName", "Gate B12 Kiosk")).strip()[:80]
+                image_data_url = str(payload.get("imageDataUrl", "")).strip()
+                allowed_prefixes = ("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")
+                if not image_data_url.startswith(allowed_prefixes) or len(image_data_url) > 3_500_000:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Invalid or oversized camera frame. Capture a JPEG/PNG frame under 3 MB.",
+                    })
+                    continue
+                events = get_all_events()
+                event = next((e for e in events if e["id"] == event_id), None)
+                if not event:
+                    await websocket.send_json({"type": "graph:error", "message": "Event not found for vision scan."})
+                    continue
+
+                async def emit_vision(msg: dict[str, Any]) -> None:
+                    await ws_manager.broadcast({"eventId": event_id, **msg})
+
+                try:
+                    scan = await run_vision_crowd_langgraph(
+                        event=event,
+                        zone_name=zone_name,
+                        image_data_url=image_data_url,
+                        emit=emit_vision,
+                    )
+                    save_vision_scan(scan)
+                    await ws_manager.broadcast({
+                        "type": "vision:scan_completed",
+                        "eventId": event_id,
+                        "scan": scan,
+                    })
+                except Exception:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Vision crowd pipeline encountered an error. Please retry.",
+                    })
+
+            elif action == "run_work_order_graph":
+                event_id = str(payload.get("eventId", "")).strip()
+                subsystem = str(payload.get("subsystemFocus", "Traction Substation & Catenary")).strip()[:100]
+                events = get_all_events()
+                event = next((e for e in events if e["id"] == event_id), None)
+                if not event:
+                    await websocket.send_json({"type": "graph:error", "message": "Event not found for work order."})
+                    continue
+
+                async def emit_wo(msg: dict[str, Any]) -> None:
+                    await ws_manager.broadcast({"eventId": event_id, **msg})
+
+                try:
+                    wo = await run_work_order_langgraph(
+                        event=event,
+                        subsystem_focus=subsystem,
+                        emit=emit_wo,
+                    )
+                    save_work_order(wo)
+                    await ws_manager.broadcast({
+                        "type": "work_order:created",
+                        "eventId": event_id,
+                        "workOrder": wo,
+                    })
+                except Exception:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Work-order pipeline encountered an error. Please retry.",
+                    })
+
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+
+
 if __name__ == "__main__":
     host = os.getenv("BACKEND_HOST", "0.0.0.0")
     port = int(os.getenv("BACKEND_PORT", "8000"))
-    print(f"Starting Meridian Dispatch Python Backend ({get_llm_provider_name()}) on http://{host}:{port}")
+    print(f"Starting Meridian Dispatch Operations Backend on http://{host}:{port}")
     uvicorn.run("main:app", host=host, port=port, reload=False)

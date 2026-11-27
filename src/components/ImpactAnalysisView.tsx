@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Plane, Plus, Search, TrainFront, UserCheck } from 'lucide-react';
 import type { FeedEvent, NewRealPassengerPayload } from '../types/operations';
+import { HoloCard3D } from './HoloCard3D';
 
 interface ImpactAnalysisViewProps {
   event: FeedEvent;
@@ -145,14 +146,14 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
           onClick={onProceedToRecovery}
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium gloss-primary text-white rounded-md transition-all whitespace-nowrap shrink-0"
         >
-          <span>Generate Recovery Options</span>
+          <span>Proceed to Recovery Options</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
 
-      {/* 4-Column KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 glass-panel rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-white/10">
-        <div className="p-4">
+      {/* 4-Column Floating 3D KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <HoloCard3D intensity="normal" className="p-4 h-full">
           <div className="text-xs font-medium text-slate-400">Impacted Flights & Trains</div>
           <div className="mt-1.5 text-2xl font-mono font-semibold text-white tabular-nums">
             {event.impactedServices.length}
@@ -161,9 +162,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
             {event.impactedServices.filter((s) => s.mode === 'Flight').length} Flights ·{' '}
             {event.impactedServices.filter((s) => s.mode === 'Rail').length} Rail
           </div>
-        </div>
+        </HoloCard3D>
 
-        <div className="p-4">
+        <HoloCard3D intensity="normal" className="p-4 h-full">
           <div className="text-xs font-medium text-slate-400">Total Travelers Affected</div>
           <div className="mt-1.5 text-2xl font-mono font-semibold text-white tabular-nums">
             {totalPassengers.toLocaleString()}
@@ -171,9 +172,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
           <div className="mt-1 text-xs text-slate-400">
             {realTravelersCount} Verified Real Contacts
           </div>
-        </div>
+        </HoloCard3D>
 
-        <div className="p-4">
+        <HoloCard3D intensity="normal" className="p-4 h-full">
           <div className="text-xs font-medium text-slate-400">At-Risk Connections</div>
           <div className="mt-1.5 text-2xl font-mono font-semibold text-amber-400 tabular-nums">
             {totalTightConnections}
@@ -181,9 +182,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
           <div className="mt-1 text-xs text-slate-400">
             Transfer window under 40 min
           </div>
-        </div>
+        </HoloCard3D>
 
-        <div className="p-4">
+        <HoloCard3D intensity="normal" className="p-4 h-full">
           <div className="text-xs font-medium text-slate-400">Crew Duty Exposure</div>
           <div className="mt-1.5 text-2xl font-mono font-semibold text-rose-400 tabular-nums">
             {crewAtRiskCount} / {event.impactedCrew.length}
@@ -191,11 +192,11 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
           <div className="mt-1 text-xs text-slate-400">
             Crew approaching FDP / HOS limit
           </div>
-        </div>
+        </HoloCard3D>
       </div>
 
       {/* Tabs + Filters */}
-      <div className="glass-panel rounded-xl overflow-hidden">
+      <HoloCard3D intensity="subtle" className="overflow-hidden">
         <div className="px-4 py-3 border-b border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
@@ -264,7 +265,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
           </div>
         </div>
 
-        {/* Add Real Traveler Form (Persisted to SQLite, triggers real one-time send upon approval) */}
+        {/* Add Real Traveler Form (triggers real one-time send upon approval) */}
         {activeTab === 'passengers' && showAddForm && (
           <form
             onSubmit={handleSaveRealTraveler}
@@ -311,9 +312,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                 onChange={(e) => setPaxChannel(e.target.value as 'Email' | 'SMS' | 'Push')}
                 className="px-3 py-1.5 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
-                <option value="Email" className="bg-slate-900">Real Email (SMTP)</option>
-                <option value="SMS" className="bg-slate-900">Real SMS (Twilio)</option>
-                <option value="Push" className="bg-slate-900">Real Push (Webhook)</option>
+                <option value="Email" className="bg-slate-900">Email Notification</option>
+                <option value="SMS" className="bg-slate-900">SMS Alert</option>
+                <option value="Push" className="bg-slate-900">Mobile Push Alert</option>
               </select>
               <input
                 type="text"
@@ -548,7 +549,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
             )}
           </div>
         )}
-      </div>
+      </HoloCard3D>
     </div>
   );
 };

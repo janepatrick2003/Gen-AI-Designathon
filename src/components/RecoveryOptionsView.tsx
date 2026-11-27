@@ -1,11 +1,7 @@
-import React, { useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  RefreshCw,
-} from 'lucide-react';
+import React from 'react';
+import { ArrowRight, Check } from 'lucide-react';
 import type { FeedEvent, RecoveryOption } from '../types/operations';
+import { HoloCard3D } from './HoloCard3D';
 
 interface RecoveryOptionsViewProps {
   event: FeedEvent;
@@ -20,15 +16,6 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
   onSelectOption,
   onProceedToApproval,
 }) => {
-  const [isRecomputing, setIsRecomputing] = useState(false);
-
-  const handleRecompute = () => {
-    setIsRecomputing(true);
-    window.setTimeout(() => {
-      setIsRecomputing(false);
-    }, 350);
-  };
-
   const selectedOption = event.recoveryOptions.find(
     (opt) => opt.id === selectedOptionId
   );
@@ -47,30 +34,19 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleRecompute}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium gloss-secondary rounded-md text-slate-200 transition-all whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRecomputing ? 'animate-spin' : ''}`} />
-            <span>Re-Evaluate Scenarios</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!selectedOption}
-            onClick={onProceedToApproval}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium gloss-primary text-white rounded-md disabled:opacity-40 disabled:cursor-not-allowed transition-all whitespace-nowrap"
-          >
-            <span>Review & Approve Plan</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={!selectedOption}
+          onClick={onProceedToApproval}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium gloss-primary text-white rounded-md disabled:opacity-40 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0"
+        >
+          <span>Review & Approve Plan</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Trade-Off Comparison Table */}
-      <div className="glass-panel rounded-xl overflow-hidden">
+      <HoloCard3D intensity="subtle" className="overflow-hidden">
         <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-white">
             Side-by-Side Trade-Off Matrix ({event.recoveryOptions.length} Plans)
@@ -152,39 +128,19 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
             </tbody>
           </table>
         </div>
-      </div>
+      </HoloCard3D>
 
-      {/* Detailed Option Cards */}
-      {isRecomputing ? (
-        <div className="grid grid-cols-1 gap-4">
-          {[1, 2].map((skeleton) => (
-            <div
-              key={skeleton}
-              className="h-56 glass-panel rounded-xl p-6 animate-pulse"
-            >
-              <div className="h-4 w-40 bg-white/10 rounded" />
-              <div className="mt-3 h-6 w-2/3 bg-white/10 rounded" />
-              <div className="mt-4 h-3 w-full bg-white/[0.06] rounded" />
-              <div className="mt-2 h-3 w-5/6 bg-white/[0.06] rounded" />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {event.recoveryOptions.map((option) => (
-            <RecoveryOptionCard
-              key={option.id}
-              option={option}
-              isSelected={option.id === selectedOptionId}
-              onSelect={() => onSelectOption(option.id)}
-              onApproveNow={() => {
-                onSelectOption(option.id);
-                onProceedToApproval();
-              }}
-            />
-          ))}
-        </div>
-      )}
+      {/* Detailed 3D Option Cards */}
+      <div className="space-y-4">
+        {event.recoveryOptions.map((option) => (
+          <RecoveryOptionCard
+            key={option.id}
+            option={option}
+            isSelected={option.id === selectedOptionId}
+            onSelect={() => onSelectOption(option.id)}
+          />
+        ))}
+      </div>
     </div>
   );
 };
@@ -193,23 +149,15 @@ interface RecoveryOptionCardProps {
   option: RecoveryOption;
   isSelected: boolean;
   onSelect: () => void;
-  onApproveNow: () => void;
 }
 
 const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
   option,
   isSelected,
   onSelect,
-  onApproveNow,
 }) => {
   return (
-    <div
-      className={`glass-panel rounded-xl transition-all p-6 ${
-        isSelected
-          ? 'ring-1 ring-sky-400/70 border-sky-400/50'
-          : 'hover:border-white/20'
-      }`}
-    >
+    <HoloCard3D active={isSelected} className="p-6">
       {/* Top Row: Title + Confidence + Select Action */}
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div className="space-y-1">
@@ -235,7 +183,7 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
         </div>
 
         <div className="flex items-center gap-4 shrink-0">
-          <div className="text-right">
+          <div className="tile-3d rounded-lg px-3.5 py-2 text-right">
             <div className="text-xs text-slate-400">Confidence Score</div>
             <div className="text-2xl font-mono font-semibold text-sky-300 tabular-nums">
               {option.confidence.overall}%
@@ -328,22 +276,9 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
               </li>
             ))}
           </ol>
-
-          {isSelected && (
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={onApproveNow}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium gloss-primary text-white rounded-md transition-all"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Proceed to Controller Approval</span>
-              </button>
-            </div>
-          )}
         </div>
       </div>
-    </div>
+    </HoloCard3D>
   );
 };
 

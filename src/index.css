@@ -9,7 +9,7 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #060a13;
+    background-color: #040812;
     color: #f1f5f9;
   }
 
@@ -23,55 +23,153 @@
 }
 
 .ops-ambient-canvas {
-  background-color: #060a13;
+  background-color: #040812;
   background-image:
-    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(14, 165, 233, 0.14), transparent 65%),
-    radial-gradient(ellipse 60% 45% at 85% 10%, rgba(37, 99, 235, 0.12), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(15, 23, 42, 0.75), transparent 70%);
+    radial-gradient(ellipse 72% 48% at 15% 0%, rgba(14, 165, 233, 0.16), transparent 65%),
+    radial-gradient(ellipse 62% 45% at 88% 8%, rgba(99, 102, 241, 0.13), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 50% 100%, rgba(6, 182, 212, 0.08), transparent 70%),
+    linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
 }
 
+/* Floating 3D extruded glass container used across all panels & pages */
 .glass-panel {
+  position: relative;
+  transform-style: preserve-3d;
   background: linear-gradient(
-    180deg,
-    rgba(23, 33, 54, 0.74) 0%,
-    rgba(13, 20, 36, 0.78) 100%
+    162deg,
+    rgba(22, 36, 64, 0.84) 0%,
+    rgba(11, 18, 35, 0.9) 55%,
+    rgba(7, 12, 24, 0.94) 100%
   );
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(125, 211, 252, 0.18);
+  border-bottom: 2px solid rgba(56, 189, 248, 0.28);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    0 18px 40px -16px rgba(0, 0, 0, 0.7);
+    inset 0 1px 0 0 rgba(224, 242, 254, 0.24),
+    inset 0 -1px 0 0 rgba(14, 165, 233, 0.14),
+    inset 0 0 28px -14px rgba(56, 189, 248, 0.16),
+    0 26px 46px -18px rgba(0, 0, 0, 0.88),
+    0 12px 28px -14px rgba(2, 132, 199, 0.26);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
 }
 
 .glass-panel-subtle {
-  background: rgba(15, 23, 42, 0.56);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+  position: relative;
+  transform-style: preserve-3d;
+  background: linear-gradient(
+    170deg,
+    rgba(19, 31, 56, 0.74) 0%,
+    rgba(9, 15, 29, 0.84) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(125, 211, 252, 0.15);
+  border-bottom: 2px solid rgba(56, 189, 248, 0.22);
+  box-shadow:
+    inset 0 1px 0 0 rgba(186, 230, 253, 0.18),
+    0 16px 32px -14px rgba(0, 0, 0, 0.78),
+    0 6px 16px -10px rgba(2, 132, 199, 0.2);
+}
+
+/* Holographic 3D Floating Card Frame */
+.holo-frame-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  background: linear-gradient(
+    160deg,
+    rgba(24, 40, 72, 0.86) 0%,
+    rgba(10, 17, 34, 0.91) 58%,
+    rgba(6, 11, 23, 0.95) 100%
+  );
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  border-bottom: 2.5px solid rgba(56, 189, 248, 0.34);
+  box-shadow:
+    inset 0 1px 0 0 rgba(224, 242, 254, 0.28),
+    inset 0 -1px 0 0 rgba(56, 189, 248, 0.16),
+    inset 0 0 32px -14px rgba(56, 189, 248, 0.18),
+    0 28px 54px -20px rgba(0, 0, 0, 0.9),
+    0 14px 34px -14px rgba(14, 165, 233, 0.28);
+  transition: box-shadow 260ms ease, border-color 260ms ease;
+}
+
+.holo-frame-3d:hover {
+  border-color: rgba(125, 211, 252, 0.34);
+  box-shadow:
+    inset 0 1px 0 0 rgba(224, 242, 254, 0.34),
+    inset 0 -1px 0 0 rgba(56, 189, 248, 0.22),
+    inset 0 0 38px -12px rgba(56, 189, 248, 0.24),
+    0 34px 62px -18px rgba(0, 0, 0, 0.92),
+    0 18px 40px -12px rgba(14, 165, 233, 0.38);
+}
+
+/* Inner raised 3D micro-tiles (sliders, KPI cells, checklist cards, queue items, stepper nodes) */
+.tile-3d {
+  position: relative;
+  transform: translateZ(14px);
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(8, 14, 28, 0.65) 100%
+  );
+  border: 1px solid rgba(125, 211, 252, 0.14);
+  border-bottom: 2px solid rgba(56, 189, 248, 0.22);
+  box-shadow:
+    inset 0 1px 0 0 rgba(224, 242, 254, 0.16),
+    0 12px 24px -12px rgba(0, 0, 0, 0.78),
+    0 4px 12px -8px rgba(14, 165, 233, 0.22);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease, background 200ms ease;
+}
+
+.tile-3d:hover {
+  transform: translateY(-2px) translateZ(18px);
+  border-color: rgba(125, 211, 252, 0.3);
+  box-shadow:
+    inset 0 1px 0 0 rgba(224, 242, 254, 0.22),
+    0 16px 28px -12px rgba(0, 0, 0, 0.85),
+    0 8px 18px -8px rgba(56, 189, 248, 0.32);
 }
 
 .gloss-primary {
   background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  border: 1px solid rgba(125, 211, 252, 0.45);
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  border-bottom: 2.5px solid rgba(7, 89, 133, 0.95);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
-    0 8px 22px -6px rgba(14, 165, 233, 0.45);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.48),
+    0 12px 26px -6px rgba(14, 165, 233, 0.52);
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .gloss-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
   background: linear-gradient(180deg, #7dd3fc 0%, #0369a1 100%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.58),
+    0 15px 32px -4px rgba(56, 189, 248, 0.65);
+}
+
+.gloss-primary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .gloss-secondary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-bottom: 2px solid rgba(15, 23, 42, 0.85);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    0 8px 18px -8px rgba(0, 0, 0, 0.7);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
 }
 
 .gloss-secondary:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.18) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border-color: rgba(56, 189, 248, 0.4);
 }
 
 input[type="range"].ops-slider {
@@ -79,18 +177,19 @@ input[type="range"].ops-slider {
   appearance: none;
   height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(56, 189, 248, 0.16);
   outline: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 input[type="range"].ops-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   background: linear-gradient(180deg, #e0f2fe 0%, #38bdf8 100%);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 12px rgba(56, 189, 248, 0.75);
   cursor: pointer;
 }
