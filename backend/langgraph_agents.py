@@ -969,8 +969,10 @@ async def run_vision_crowd_langgraph(
             observations = str(parsed["observations"])
             analyzer_source = "Autonomous Vision Engine"
         except Exception:
-            encoded = state["image_data_url"].split(",", 1)[-1]
-            raw_bytes = base64.b64decode(encoded[:120000]) if encoded else b""
+            encoded = state["image_data_url"].split(",", 1)[-1].strip()
+            sample = encoded[:120000]
+            pad_len = (-len(sample)) % 4
+            raw_bytes = base64.b64decode(sample + ("=" * pad_len)) if sample else b""
             byte_len = len(raw_bytes)
             unique_ratio = len(set(raw_bytes[:2048])) / 256.0 if raw_bytes else 0.3
             complexity = min(1.0, max(0.15, (byte_len / 55000.0) * 0.65 + unique_ratio * 0.35))
@@ -1190,3 +1192,161 @@ async def run_work_order_langgraph(
         "work_order": {},
     })
     return result["work_order"]
+
+
+async def run_outbound_call_rebook_langgraph(
+    event: dict[str, Any],
+    call_record: dict[str, Any],
+    passenger_speech: str,
+    digits: str,
+    emit: WsEmitFn,
+) -> dict[str, Any]:
+    """Parse passenger spoken/DTMF choice from an outbound recovery call and confirm rebooking."""
+
+    class OutboundCallState(TypedDict):
+        event: dict[str, Any]
+        call_record: dict[str, Any]
+        passenger_speech: str
+        digits: str
+        selected_alternative: str
+        rebooked_service: str
+        confirmation_speech: str
+        action_taken: str
+
+    async def call_speech_parser_agent(state: OutboundCallState) -> dict[str, Any]:
+        await emit({
+            "type": "agent:started",
+            "agent": "call_speech_parser_agent",
+            "label": "Call Speech-to-Text Agent",
+            "message": f"Parsing passenger speech response for {state['call_record']['pnr']} ({state['call_record']['phoneNumber']})...",
+        })
+
+        alts = state["call_record"].get("alternatives", [])
+        speech_l = (state["passenger_speech"] or "").lower()
+        dtmf = (state["digits"] or "").strip()
+
+        chosen = alts[0] if alts else {
+            "index": "1",
+            "label": "Alternative 1",
+            "optionLabel": "Option A",
+            "title": "Priority Protected Rebooking",
+            "serviceCode": "Protected Express",
+        }
+
+        if len(alts) >= 3 and (
+            dtmf == "3"
+            or any(k in speech_l for k in ["three", "third", "option 3", "alternative 3", "option c", "partner", "interline"])
+        ):
+            chosen = alts[2]
+        elif len(alts) >= 2 and (
+            dtmf == "2"
+            or any(k in speech_l for k in ["two", "second", "option 2", "alternative 2", "option b", "rail", "train", "consolidat"])
+        ):
+            chosen = alts[1]
+        elif len(alts) >= 1 and (
+            dtmf == "1"
+            or any(k in speech_l for k in ["one", "first", "option 1", "alternative 1", "option a", "swap", "yes", "confirm"])
+        ):
+            chosen = alts[0]
+
+        await emit({
+            "type": "agent:completed",
+            "agent": "call_speech_parser_agent",
+            "label": "Call Speech-to-Text Agent",
+            "message": f"Matched spoken choice -> {chosen['label']} ({chosen['serviceCode']}).",
+        })
+        return {
+            "selected_alternative": chosen["label"],
+            "rebooked_service": chosen["serviceCode"],
+        }
+
+    async def call_rebooking_agent(state: OutboundCallState) -> dict[str, Any]:
+        vc = state["call_record"]
+        await emit({
+            "type": "agent:started",
+            "agent": "call_rebooking_agent",
+            "label": "Call Rebooking & TTS Agent",
+            "message": f"Executing PNR rebooking for {vc['pnr']} onto {state['rebooked_service']}...",
+        })
+
+        lang_code = vc.get("language", "en-US")
+        action_taken = f"Phone Call Rebooked ({state['selected_alternative']}) -> {state['rebooked_service']}"
+        confirmation_speech = (
+            f"Confirmed, {vc['passengerName']}. Your booking {vc['pnr']} has been rebooked onto "
+            f"{state['rebooked_service']} under {state['selected_alternative']}. "
+            f"Your updated boarding pass is active now. Thank you for traveling with Meridian Dispatch."
+        )
+
+        prompt = (
+            "You are a multilingual airline and rail outbound recovery call agent. Confirm the passenger's spoken "
+            f"rebooking choice in locale '{lang_code}'. Return ONLY valid JSON with keys: "
+            "selectedAlternative, rebookedService, confirmationSpeech (warm spoken TTS confirmation under 240 chars), actionTaken.\n\n"
+            f"PASSENGER: {vc['passengerName']} (PNR {vc['pnr']})\n"
+            f"SPOKEN SPEECH: {state['passenger_speech']} (DTMF: {state['digits']})\n"
+            f"MATCHED ALTERNATIVE: {state['selected_alternative']} -> {state['rebooked_service']}\n"
+            f"ALTERNATIVES OFFERED: {json.dumps(vc.get('alternatives', []))}\n"
+            "Return ONLY valid JSON."
+        )
+
+        try:
+            raw = await _stream_llm_json(
+                prompt,
+                "call_rebooking_agent",
+                emit,
+                [
+                    "Locking protected seat/berth allocation in manifest...",
+                    "Synthesizing spoken confirmation prompt...",
+                ],
+            )
+            parsed = json.loads(raw)
+            confirmation_speech = str(parsed.get("confirmationSpeech") or confirmation_speech).strip()
+            selected_alt = str(parsed.get("selectedAlternative") or state["selected_alternative"]).strip()
+            rebooked_srv = str(parsed.get("rebookedService") or state["rebooked_service"]).strip()
+            action_taken = str(parsed.get("actionTaken") or action_taken).strip()
+        except Exception:
+            selected_alt = state["selected_alternative"]
+            rebooked_srv = state["rebooked_service"]
+            if lang_code != "en-US" and lang_code in MULTILINGUAL_TEMPLATES:
+                confirmation_speech = MULTILINGUAL_TEMPLATES[lang_code]["reply"].format(
+                    name=vc["passengerName"],
+                    pnr=vc["pnr"],
+                    service=rebooked_srv,
+                )
+
+        await emit({
+            "type": "agent:completed",
+            "agent": "call_rebooking_agent",
+            "label": "Call Rebooking & TTS Agent",
+            "message": f"Rebooking confirmed for {vc['pnr']}: {rebooked_srv}.",
+        })
+        return {
+            "selected_alternative": selected_alt,
+            "rebooked_service": rebooked_srv,
+            "confirmation_speech": confirmation_speech,
+            "action_taken": action_taken,
+        }
+
+    builder = StateGraph(OutboundCallState)
+    builder.add_node("call_speech_parser_agent", call_speech_parser_agent)
+    builder.add_node("call_rebooking_agent", call_rebooking_agent)
+    builder.add_edge(START, "call_speech_parser_agent")
+    builder.add_edge("call_speech_parser_agent", "call_rebooking_agent")
+    builder.add_edge("call_rebooking_agent", END)
+
+    graph = builder.compile()
+    result = await graph.ainvoke({
+        "event": event,
+        "call_record": call_record,
+        "passenger_speech": passenger_speech,
+        "digits": digits,
+        "selected_alternative": "",
+        "rebooked_service": "",
+        "confirmation_speech": "",
+        "action_taken": "",
+    })
+    return {
+        "selectedAlternative": result["selected_alternative"],
+        "rebookedService": result["rebooked_service"],
+        "confirmationSpeech": result["confirmation_speech"],
+        "actionTaken": result["action_taken"],
+    }

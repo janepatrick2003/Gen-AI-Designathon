@@ -36,7 +36,7 @@ export const HoloCard3D: React.FC<HoloCard3DProps> = ({
     damping: 26,
   });
 
-  const sheenBackground = useMotionTemplate`radial-gradient(480px circle at ${lightX}% ${lightY}%, rgba(125, 211, 252, 0.14), transparent 65%)`;
+  const sheenBackground = useMotionTemplate`radial-gradient(480px circle at ${lightX}% ${lightY}%, rgba(20, 203, 222, 0.16), transparent 65%)`;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -65,7 +65,7 @@ export const HoloCard3D: React.FC<HoloCard3DProps> = ({
         transition={{ duration: 0.22, ease: 'easeOut' }}
         style={{ rotateX, rotateY }}
         className={`holo-frame-3d rounded-xl transition-colors ${
-          active ? 'ring-1 ring-sky-400/80 border-sky-400/60' : ''
+          active ? 'ring-1 ring-[#14CBDE]/85 border-[#1D86FF]/75' : ''
         } ${className}`}
       >
         {/* Subtle cursor-tracked 3D specular rim light */}

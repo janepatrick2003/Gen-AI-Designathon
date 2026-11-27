@@ -73,12 +73,12 @@ HUB_METADATA: dict[str, dict[str, Any]] = {
 }
 
 ROSTER_SAMPLES = [
-    {"name": "Elena Rostova", "tier": "Executive", "channel": "SMS", "contact": "roster-sim://sms-1", "assist": None},
-    {"name": "Marcus Vance", "tier": "Priority", "channel": "Push", "contact": "roster-sim://push-2", "assist": "Wheelchair (WCHR)"},
-    {"name": "Priya Nair", "tier": "Executive", "channel": "Email", "contact": "roster-sim://email-3", "assist": None},
-    {"name": "David Morales", "tier": "Standard", "channel": "Email", "contact": "roster-sim://email-4", "assist": None},
-    {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "SMS", "contact": "roster-sim://sms-5", "assist": None},
-    {"name": "Kenji Takahashi", "tier": "Executive", "channel": "Push", "contact": "roster-sim://push-6", "assist": None},
+    {"name": "Aarav Sharma", "tier": "Executive", "channel": "SMS", "contact": "+918300040320", "isRealUser": True, "assist": None},
+    {"name": "Marcus Vance", "tier": "Priority", "channel": "Push", "contact": "roster-sim://push-2", "isRealUser": False, "assist": "Wheelchair (WCHR)"},
+    {"name": "Priya Nair", "tier": "Executive", "channel": "Email", "contact": "roster-sim://email-3", "isRealUser": False, "assist": None},
+    {"name": "David Morales", "tier": "Standard", "channel": "Email", "contact": "roster-sim://email-4", "isRealUser": False, "assist": None},
+    {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "SMS", "contact": "roster-sim://sms-5", "isRealUser": False, "assist": None},
+    {"name": "Kenji Takahashi", "tier": "Executive", "channel": "Push", "contact": "roster-sim://push-6", "isRealUser": False, "assist": None},
 ]
 
 
@@ -351,7 +351,7 @@ def evaluate_disruption_from_params(
             "specialAssistance": t["assist"],
             "preferredChannel": t["channel"],
             "contact": t["contact"],
-            "isRealUser": False,
+            "isRealUser": bool(t.get("isRealUser", False)),
             "recommendedAction": (
                 f"Rebook onto protected bank or transfer at {srv['destination']} hub"
                 if conn_risk == "Missed (<20m)"

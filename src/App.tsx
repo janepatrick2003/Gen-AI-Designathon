@@ -21,6 +21,7 @@ import type {
   NewRealPassengerPayload,
   StationState,
   VisionCrowdScan,
+  VoiceCallRecord,
   VoiceRebookSession,
   WeatherTelemetryParams,
   WorkOrderRecord,
@@ -284,6 +285,45 @@ export default function App() {
                 };
               })
             );
+          } else if (data.type === 'voice_call:started' && data.call) {
+            setIsBonusAgentRunning(false);
+            const call = data.call as VoiceCallRecord;
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                const existing = evt.voiceCalls ?? [];
+                return {
+                  ...evt,
+                  voiceCalls: [call, ...existing.filter((c) => c.id !== call.id)],
+                };
+              })
+            );
+          } else if (data.type === 'voice_call:updated' && data.call) {
+            setIsBonusAgentRunning(false);
+            const call = data.call as VoiceCallRecord;
+            setEvents((prev) =>
+              prev.map((evt) => {
+                if (evt.id !== data.eventId) return evt;
+                const existing = evt.voiceCalls ?? [];
+                const found = existing.some((c) => c.id === call.id);
+                return {
+                  ...evt,
+                  voiceCalls: found
+                    ? existing.map((c) => (c.id === call.id ? call : c))
+                    : [call, ...existing],
+                  impactedPassengers: call.rebookedService
+                    ? evt.impactedPassengers.map((p) =>
+                        p.pnr === call.pnr
+                          ? {
+                              ...p,
+                              recommendedAction: `Voice Call Rebooked (${call.selectedAlternative || 'Confirmed'}) -> ${call.rebookedService}`,
+                            }
+                          : p
+                      )
+                    : evt.impactedPassengers,
+                };
+              })
+            );
           } else if (data.type === 'graph:error') {
             setIsSimulating(false);
             setIsBonusAgentRunning(false);
@@ -541,6 +581,40 @@ export default function App() {
     );
   };
 
+  const handleInitiateRecoveryCall = (payload: {
+    eventId: string;
+    phoneNumber: string;
+    countryCode: string;
+    language: string;
+    pnr: string;
+    passengerName: string;
+  }) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    setIsBonusAgentRunning(true);
+    setAgentEntries([]);
+    wsRef.current.send(
+      JSON.stringify({
+        action: 'initiate_recovery_call',
+        ...payload,
+      })
+    );
+  };
+
+  const handleCompleteRecoveryCallSpeech = (payload: {
+    callId: string;
+    passengerSpeech: string;
+    digits?: string;
+  }) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    setIsBonusAgentRunning(true);
+    wsRef.current.send(
+      JSON.stringify({
+        action: 'complete_recovery_call_speech',
+        ...payload,
+      })
+    );
+  };
+
   const handleUpdateWorkOrderStatus = async (
     workOrderId: string,
     status: WorkOrderRecord['status']
@@ -626,12 +700,12 @@ export default function App() {
 
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex items-center lg:block bg-[#050a16]/80 border-b border-white/10 lg:border-b-0">
+        <div className="flex items-center lg:block bg-[#040D43]/85 border-b border-[#535983]/50 lg:border-b-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation menu"
-            className="lg:hidden ml-4 p-2 rounded-md text-slate-200 hover:bg-white/10"
+            className="lg:hidden ml-4 p-2 rounded-md text-[#CBD0E5] hover:bg-white/10"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -695,6 +769,10 @@ export default function App() {
               notifications={selectedEvent.notifications}
               onApprovePlan={handleApprovePlan}
               onResendNotification={handleResendNotification}
+              onInitiateRecoveryCall={handleInitiateRecoveryCall}
+              onCompleteRecoveryCallSpeech={handleCompleteRecoveryCallSpeech}
+              isCallProcessing={isBonusAgentRunning}
+              streamConnected={streamConnected}
               onBackToOptions={() => setActiveStage('recovery')}
             />
           )}

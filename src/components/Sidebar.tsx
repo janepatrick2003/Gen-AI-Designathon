@@ -9,6 +9,7 @@ import {
   Radio,
   Wrench,
 } from 'lucide-react';
+import { HexawareBrandMark } from './HexawareBrandMark';
 import type { FeedEvent, WorkflowStage } from '../types/operations';
 
 interface SidebarProps {
@@ -56,17 +57,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onBackToLanding,
 }) => {
   return (
-    <aside className="w-64 shrink-0 border-r border-white/10 bg-[#050a16]/90 backdrop-blur-2xl flex flex-col justify-between min-h-screen">
+    <aside className="w-64 shrink-0 border-r border-[#535983]/50 bg-[#040D43]/95 backdrop-blur-2xl flex flex-col justify-between min-h-screen">
       <div>
         {/* Brand Header */}
-        <div className="h-14 px-5 flex items-center justify-between border-b border-white/10">
-          <span className="font-semibold text-base tracking-tight text-white whitespace-nowrap">
-            Meridian Dispatch
+        <div className="h-14 px-5 flex items-center justify-between border-b border-[#535983]/50">
+          <HexawareBrandMark tone="white" compact />
+          <span className="text-[11px] font-medium text-[#8088A7] whitespace-nowrap">
+            Dispatch
           </span>
         </div>
 
         {/* Workflow Steps */}
-        <div className="px-3 py-5 border-b border-white/10">
+        <div className="px-3 py-5 border-b border-[#535983]/45">
           <div className="px-2 mb-2 text-xs font-medium text-slate-400">
             Recovery Workflow
           </div>
@@ -113,7 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Autonomous Station & Field Agents */}
-        <div className="px-3 py-4 border-b border-white/10">
+        <div className="px-3 py-4 border-b border-[#535983]/45">
           <div className="px-2 mb-2 text-xs font-medium text-slate-400">
             Autonomous Agents
           </div>
@@ -205,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Operations Link & Return */}
-      <div className="p-4 border-t border-white/10 space-y-3">
+      <div className="p-4 border-t border-[#535983]/45 space-y-3">
         <div className="text-[11px] text-slate-400 flex items-center justify-between">
           <span>Operations Feed</span>
           <span

@@ -1,16 +1,70 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "Manrope", system-ui, sans-serif;
+  --font-sans: "Manrope", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Official Hexaware Brand Palette & Neutral Scale */
+  --color-hexaware-blue: #3C2CDA;
+  --color-hexaware-black: #040D43;
+  --color-hexaware-dark-blue: #07125E;
+  --color-hexaware-bright-blue: #1D86FF;
+  --color-hexaware-electric: #14CBDE;
+  --color-hexaware-honey: #EA9D00;
+  --color-hexaware-canary: #F4CB4E;
+  --color-hexaware-red: #DA2D2C;
+  --color-hexaware-silver: #8088A7;
+  --color-hexaware-white: #F8F8F9;
+  --color-hexaware-light: #EEEFF2;
+  --color-hexaware-border-light: #CBD0E5;
+  --color-hexaware-border-dark: #535983;
+
+  /* Remap Utility Neutrals & Accents to Official Hexaware Brand Tokens */
+  --color-slate-950: #040D43;
+  --color-slate-900: #07125E;
+  --color-slate-800: #111D6E;
+  --color-slate-700: #25307D;
+  --color-slate-600: #535983;
+  --color-slate-500: #6B749B;
+  --color-slate-400: #8088A7;
+  --color-slate-300: #C2C8DF;
+  --color-slate-200: #CBD0E5;
+  --color-slate-100: #EEEFF2;
+  --color-slate-50: #F8F8F9;
+
+  --color-sky-200: #B3EAFF;
+  --color-sky-300: #6EC4FF;
+  --color-sky-400: #14CBDE;
+  --color-sky-500: #1D86FF;
+  --color-sky-600: #3C2CDA;
+  --color-sky-900: #07125E;
+  --color-sky-950: #07125E;
+
+  --color-cyan-300: #14CBDE;
+  --color-cyan-400: #14CBDE;
+  --color-cyan-950: #07125E;
+
+  --color-indigo-500: #3C2CDA;
+  --color-indigo-950: #07125E;
+
+  --color-amber-300: #F4CB4E;
+  --color-amber-400: #EA9D00;
+  --color-amber-500: #EA9D00;
+  --color-amber-950: #2B1F03;
+
+  --color-rose-300: #FF8A89;
+  --color-rose-400: #F25C5B;
+  --color-rose-500: #DA2D2C;
+  --color-rose-950: #3A0A14;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #040812;
-    color: #f1f5f9;
+    font-weight: 400;
+    background-color: #040D43;
+    color: #F8F8F9;
   }
 
   h1, h2, h3, h4 {
@@ -22,37 +76,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Hexaware Midnight & Electric Geometric Ambient Canvas */
 .ops-ambient-canvas {
-  background-color: #040812;
+  background-color: #040D43;
   background-image:
-    radial-gradient(ellipse 72% 48% at 15% 0%, rgba(14, 165, 233, 0.16), transparent 65%),
-    radial-gradient(ellipse 62% 45% at 88% 8%, rgba(99, 102, 241, 0.13), transparent 60%),
-    radial-gradient(ellipse 55% 40% at 50% 100%, rgba(6, 182, 212, 0.08), transparent 70%),
-    linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+    radial-gradient(ellipse 75% 50% at 14% 0%, rgba(60, 44, 218, 0.34), transparent 65%),
+    radial-gradient(ellipse 65% 48% at 88% 8%, rgba(29, 134, 255, 0.22), transparent 60%),
+    radial-gradient(ellipse 58% 42% at 52% 100%, rgba(20, 203, 222, 0.14), transparent 70%),
+    linear-gradient(rgba(29, 134, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 134, 255, 0.045) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
 }
 
-/* Floating 3D extruded glass container used across all panels & pages */
+/* Floating 3D extruded glass container in Hexaware Dark Blue */
 .glass-panel {
   position: relative;
   transform-style: preserve-3d;
   background: linear-gradient(
     162deg,
-    rgba(22, 36, 64, 0.84) 0%,
-    rgba(11, 18, 35, 0.9) 55%,
-    rgba(7, 12, 24, 0.94) 100%
+    rgba(13, 27, 118, 0.86) 0%,
+    rgba(7, 18, 94, 0.92) 56%,
+    rgba(4, 13, 67, 0.96) 100%
   );
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(125, 211, 252, 0.18);
-  border-bottom: 2px solid rgba(56, 189, 248, 0.28);
+  border: 1px solid rgba(83, 89, 131, 0.65);
+  border-bottom: 2px solid rgba(29, 134, 255, 0.45);
   box-shadow:
-    inset 0 1px 0 0 rgba(224, 242, 254, 0.24),
-    inset 0 -1px 0 0 rgba(14, 165, 233, 0.14),
-    inset 0 0 28px -14px rgba(56, 189, 248, 0.16),
-    0 26px 46px -18px rgba(0, 0, 0, 0.88),
-    0 12px 28px -14px rgba(2, 132, 199, 0.26);
+    inset 0 1px 0 0 rgba(203, 208, 229, 0.22),
+    inset 0 -1px 0 0 rgba(20, 203, 222, 0.16),
+    inset 0 0 28px -14px rgba(60, 44, 218, 0.28),
+    0 26px 46px -18px rgba(2, 6, 36, 0.92),
+    0 12px 28px -14px rgba(60, 44, 218, 0.34);
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, border-color 240ms ease;
 }
 
@@ -61,17 +116,17 @@
   transform-style: preserve-3d;
   background: linear-gradient(
     170deg,
-    rgba(19, 31, 56, 0.74) 0%,
-    rgba(9, 15, 29, 0.84) 100%
+    rgba(11, 24, 108, 0.78) 0%,
+    rgba(4, 13, 67, 0.88) 100%
   );
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(125, 211, 252, 0.15);
-  border-bottom: 2px solid rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(83, 89, 131, 0.52);
+  border-bottom: 2px solid rgba(29, 134, 255, 0.35);
   box-shadow:
-    inset 0 1px 0 0 rgba(186, 230, 253, 0.18),
-    0 16px 32px -14px rgba(0, 0, 0, 0.78),
-    0 6px 16px -10px rgba(2, 132, 199, 0.2);
+    inset 0 1px 0 0 rgba(203, 208, 229, 0.18),
+    0 16px 32px -14px rgba(2, 6, 36, 0.84),
+    0 6px 16px -10px rgba(60, 44, 218, 0.26);
 }
 
 /* Holographic 3D Floating Card Frame */
@@ -80,76 +135,77 @@
   transform-style: preserve-3d;
   background: linear-gradient(
     160deg,
-    rgba(24, 40, 72, 0.86) 0%,
-    rgba(10, 17, 34, 0.91) 58%,
-    rgba(6, 11, 23, 0.95) 100%
+    rgba(15, 30, 126, 0.86) 0%,
+    rgba(7, 18, 94, 0.92) 58%,
+    rgba(4, 13, 67, 0.96) 100%
   );
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(125, 211, 252, 0.22);
-  border-bottom: 2.5px solid rgba(56, 189, 248, 0.34);
+  border: 1px solid rgba(83, 89, 131, 0.68);
+  border-bottom: 2.5px solid rgba(29, 134, 255, 0.48);
   box-shadow:
-    inset 0 1px 0 0 rgba(224, 242, 254, 0.28),
-    inset 0 -1px 0 0 rgba(56, 189, 248, 0.16),
-    inset 0 0 32px -14px rgba(56, 189, 248, 0.18),
-    0 28px 54px -20px rgba(0, 0, 0, 0.9),
-    0 14px 34px -14px rgba(14, 165, 233, 0.28);
+    inset 0 1px 0 0 rgba(248, 248, 249, 0.22),
+    inset 0 -1px 0 0 rgba(20, 203, 222, 0.18),
+    inset 0 0 32px -14px rgba(60, 44, 218, 0.32),
+    0 28px 54px -20px rgba(2, 6, 36, 0.92),
+    0 14px 34px -14px rgba(60, 44, 218, 0.36);
   transition: box-shadow 260ms ease, border-color 260ms ease;
 }
 
 .holo-frame-3d:hover {
-  border-color: rgba(125, 211, 252, 0.34);
+  border-color: rgba(20, 203, 222, 0.55);
   box-shadow:
-    inset 0 1px 0 0 rgba(224, 242, 254, 0.34),
-    inset 0 -1px 0 0 rgba(56, 189, 248, 0.22),
-    inset 0 0 38px -12px rgba(56, 189, 248, 0.24),
-    0 34px 62px -18px rgba(0, 0, 0, 0.92),
-    0 18px 40px -12px rgba(14, 165, 233, 0.38);
+    inset 0 1px 0 0 rgba(248, 248, 249, 0.3),
+    inset 0 -1px 0 0 rgba(20, 203, 222, 0.26),
+    inset 0 0 38px -12px rgba(29, 134, 255, 0.28),
+    0 34px 62px -18px rgba(2, 6, 36, 0.95),
+    0 18px 40px -12px rgba(29, 134, 255, 0.42);
 }
 
-/* Inner raised 3D micro-tiles (sliders, KPI cells, checklist cards, queue items, stepper nodes) */
+/* Inner raised 3D micro-tiles */
 .tile-3d {
   position: relative;
   transform: translateZ(14px);
   background: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.065) 0%,
-    rgba(8, 14, 28, 0.65) 100%
+    rgba(29, 134, 255, 0.1) 0%,
+    rgba(4, 13, 67, 0.72) 100%
   );
-  border: 1px solid rgba(125, 211, 252, 0.14);
-  border-bottom: 2px solid rgba(56, 189, 248, 0.22);
+  border: 1px solid rgba(83, 89, 131, 0.55);
+  border-bottom: 2px solid rgba(29, 134, 255, 0.35);
   box-shadow:
-    inset 0 1px 0 0 rgba(224, 242, 254, 0.16),
-    0 12px 24px -12px rgba(0, 0, 0, 0.78),
-    0 4px 12px -8px rgba(14, 165, 233, 0.22);
+    inset 0 1px 0 0 rgba(203, 208, 229, 0.16),
+    0 12px 24px -12px rgba(2, 6, 36, 0.82),
+    0 4px 12px -8px rgba(60, 44, 218, 0.28);
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease, background 200ms ease;
 }
 
 .tile-3d:hover {
   transform: translateY(-2px) translateZ(18px);
-  border-color: rgba(125, 211, 252, 0.3);
+  border-color: rgba(20, 203, 222, 0.55);
   box-shadow:
-    inset 0 1px 0 0 rgba(224, 242, 254, 0.22),
-    0 16px 28px -12px rgba(0, 0, 0, 0.85),
-    0 8px 18px -8px rgba(56, 189, 248, 0.32);
+    inset 0 1px 0 0 rgba(203, 208, 229, 0.22),
+    0 16px 28px -12px rgba(2, 6, 36, 0.88),
+    0 8px 18px -8px rgba(29, 134, 255, 0.38);
 }
 
+/* Primary Hexaware Blue (#3C2CDA) to Bright Blue (#1D86FF) Glossy CTA */
 .gloss-primary {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  border: 1px solid rgba(125, 211, 252, 0.55);
-  border-bottom: 2.5px solid rgba(7, 89, 133, 0.95);
+  background: linear-gradient(135deg, #1D86FF 0%, #3C2CDA 100%);
+  border: 1px solid rgba(20, 203, 222, 0.55);
+  border-bottom: 2.5px solid #040D43;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.48),
-    0 12px 26px -6px rgba(14, 165, 233, 0.52);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
+    0 12px 26px -6px rgba(60, 44, 218, 0.65);
   transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .gloss-primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: linear-gradient(180deg, #7dd3fc 0%, #0369a1 100%);
+  background: linear-gradient(135deg, #14CBDE 0%, #3C2CDA 100%);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.58),
-    0 15px 32px -4px rgba(56, 189, 248, 0.65);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.56),
+    0 15px 32px -4px rgba(29, 134, 255, 0.72);
 }
 
 .gloss-primary:active:not(:disabled) {
@@ -157,19 +213,19 @@
 }
 
 .gloss-secondary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-bottom: 2px solid rgba(15, 23, 42, 0.85);
+  background: linear-gradient(180deg, rgba(203, 208, 229, 0.12) 0%, rgba(7, 18, 94, 0.55) 100%);
+  border: 1px solid rgba(83, 89, 131, 0.7);
+  border-bottom: 2px solid #040D43;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
-    0 8px 18px -8px rgba(0, 0, 0, 0.7);
+    inset 0 1px 0 0 rgba(248, 248, 249, 0.18),
+    0 8px 18px -8px rgba(2, 6, 36, 0.78);
   transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
 }
 
 .gloss-secondary:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.18) 0%, rgba(255, 255, 255, 0.06) 100%);
-  border-color: rgba(56, 189, 248, 0.4);
+  background: linear-gradient(180deg, rgba(29, 134, 255, 0.22) 0%, rgba(60, 44, 218, 0.18) 100%);
+  border-color: rgba(20, 203, 222, 0.65);
 }
 
 input[type="range"].ops-slider {
@@ -177,9 +233,9 @@ input[type="range"].ops-slider {
   appearance: none;
   height: 6px;
   border-radius: 999px;
-  background: rgba(56, 189, 248, 0.16);
+  background: rgba(29, 134, 255, 0.22);
   outline: none;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 2px rgba(4, 13, 67, 0.85);
 }
 
 input[type="range"].ops-slider::-webkit-slider-thumb {
@@ -188,8 +244,8 @@ input[type="range"].ops-slider::-webkit-slider-thumb {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #e0f2fe 0%, #38bdf8 100%);
-  border: 1px solid rgba(255, 255, 255, 0.82);
-  box-shadow: 0 2px 12px rgba(56, 189, 248, 0.75);
+  background: linear-gradient(180deg, #F8F8F9 0%, #14CBDE 100%);
+  border: 1px solid #FFFFFF;
+  box-shadow: 0 2px 12px rgba(20, 203, 222, 0.82);
   cursor: pointer;
 }

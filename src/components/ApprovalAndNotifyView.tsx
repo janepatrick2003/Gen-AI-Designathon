@@ -1,21 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
   Lock,
   Mail,
   MessageSquare,
+  Mic,
+  MicOff,
+  PhoneCall,
   RotateCw,
   Search,
   Send,
   ShieldCheck,
   Smartphone,
+  Volume2,
 } from 'lucide-react';
 import type {
   ApprovalRecord,
   FeedEvent,
   NotificationRecord,
   RecoveryOption,
+  VoiceCallRecord,
 } from '../types/operations';
 import { HoloCard3D } from './HoloCard3D';
 
@@ -26,8 +31,44 @@ interface ApprovalAndNotifyViewProps {
   notifications: NotificationRecord[];
   onApprovePlan: (record: ApprovalRecord) => Promise<void>;
   onResendNotification: (notificationId: string) => Promise<void>;
+  onInitiateRecoveryCall: (payload: {
+    eventId: string;
+    phoneNumber: string;
+    countryCode: string;
+    language: string;
+    pnr: string;
+    passengerName: string;
+  }) => void;
+  onCompleteRecoveryCallSpeech: (payload: {
+    callId: string;
+    passengerSpeech: string;
+    digits?: string;
+  }) => void;
+  isCallProcessing: boolean;
+  streamConnected: boolean;
   onBackToOptions: () => void;
 }
+
+type SpeechRecInstance = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((ev: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+const CALL_LOCALES = [
+  { code: 'en-US', label: 'English (US)' },
+  { code: 'hi-IN', label: 'Hindi (IN)' },
+  { code: 'es-ES', label: 'Spanish (ES)' },
+  { code: 'fr-FR', label: 'French (FR)' },
+  { code: 'de-DE', label: 'German (DE)' },
+  { code: 'ja-JP', label: 'Japanese (JP)' },
+  { code: 'zh-CN', label: 'Chinese (CN)' },
+] as const;
 
 export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   event,
@@ -36,8 +77,146 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   notifications,
   onApprovePlan,
   onResendNotification,
+  onInitiateRecoveryCall,
+  onCompleteRecoveryCallSpeech,
+  isCallProcessing,
+  streamConnected,
   onBackToOptions,
 }) => {
+  const realPaxWithPhone = useMemo(
+    () =>
+      event.impactedPassengers.find(
+        (p) => p.isRealUser && /\d{10}/.test(p.contact.replace(/\D/g, ''))
+      ) ??
+      event.impactedPassengers.find((p) => p.isRealUser) ??
+      event.impactedPassengers[0],
+    [event.impactedPassengers]
+  );
+
+  const [callPnr, setCallPnr] = useState<string>(realPaxWithPhone?.pnr ?? '');
+  const [callCountryCode, setCallCountryCode] = useState<string>('+91');
+  const [callPhone, setCallPhone] = useState<string>(() => {
+    const digits = (realPaxWithPhone?.contact ?? '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : '8300040320';
+  });
+  const [callLanguage, setCallLanguage] = useState<string>('en-US');
+  const [passengerSpeech, setPassengerSpeech] = useState<string>('');
+  const [isListeningMic, setIsListeningMic] = useState<boolean>(false);
+  const [micNotice, setMicNotice] = useState<string | null>(null);
+  const [autoSpeakCall, setAutoSpeakCall] = useState<boolean>(true);
+
+  const recognitionRef = useRef<SpeechRecInstance | null>(null);
+  const lastSpokenPromptIdRef = useRef<string | null>(null);
+  const lastSpokenConfirmIdRef = useRef<string | null>(null);
+
+  const voiceCalls: VoiceCallRecord[] = event.voiceCalls ?? [];
+  const latestCall = voiceCalls[0] ?? null;
+
+  const speakTts = (text: string, langCode: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.lang = langCode;
+    utt.rate = 0.98;
+    window.speechSynthesis.speak(utt);
+  };
+
+  useEffect(() => {
+    if (!autoSpeakCall || !latestCall) return;
+    if (latestCall.callStatus !== 'Rebooked' && latestCall.id !== lastSpokenPromptIdRef.current) {
+      lastSpokenPromptIdRef.current = latestCall.id;
+      speakTts(latestCall.spokenPrompt, latestCall.language || callLanguage);
+    } else if (
+      latestCall.callStatus === 'Rebooked' &&
+      latestCall.confirmationSpeech &&
+      latestCall.id !== lastSpokenConfirmIdRef.current
+    ) {
+      lastSpokenConfirmIdRef.current = latestCall.id;
+      speakTts(latestCall.confirmationSpeech, latestCall.language || callLanguage);
+    }
+  }, [latestCall, autoSpeakCall, callLanguage]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!realPaxWithPhone) return;
+    setCallPnr(realPaxWithPhone.pnr);
+    const contact = realPaxWithPhone.contact.trim();
+    if (contact.startsWith('+91')) setCallCountryCode('+91');
+    else if (contact.startsWith('+44')) setCallCountryCode('+44');
+    else if (contact.startsWith('+1')) setCallCountryCode('+1');
+    const digits = contact.replace(/\D/g, '');
+    if (digits.length >= 10) {
+      setCallPhone(digits.slice(-10));
+    }
+  }, [event.id, realPaxWithPhone]);
+
+  const handleSelectCallPassenger = (pnrValue: string) => {
+    setCallPnr(pnrValue);
+    const pax = event.impactedPassengers.find((p) => p.pnr === pnrValue);
+    if (pax) {
+      const contact = pax.contact.trim();
+      if (contact.startsWith('+91')) setCallCountryCode('+91');
+      else if (contact.startsWith('+44')) setCallCountryCode('+44');
+      else if (contact.startsWith('+1')) setCallCountryCode('+1');
+      const digits = contact.replace(/\D/g, '');
+      if (digits.length >= 10) {
+        setCallPhone(digits.slice(-10));
+      }
+    }
+  };
+
+  const toggleCallSpeechMic = () => {
+    if (isListeningMic) {
+      recognitionRef.current?.stop();
+      setIsListeningMic(false);
+      return;
+    }
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setMicNotice('Speech capture is unavailable in this browser. Type or pick an alternative below.');
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = latestCall?.language || callLanguage;
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.onresult = (ev) => {
+        let combined = '';
+        for (let i = 0; i < ev.results.length; i += 1) {
+          combined += ev.results[i][0].transcript;
+        }
+        setPassengerSpeech(combined.trim());
+      };
+      rec.onerror = (ev) => {
+        setMicNotice(`Microphone notice: ${ev.error}. Enter spoken reply manually below.`);
+        setIsListeningMic(false);
+      };
+      rec.onend = () => {
+        setIsListeningMic(false);
+      };
+      recognitionRef.current = rec;
+      setMicNotice('Listening for passenger choice...');
+      setIsListeningMic(true);
+      rec.start();
+    } catch {
+      setMicNotice('Unable to access microphone. Verify browser permissions.');
+      setIsListeningMic(false);
+    }
+  };
+
   const [controllerName, setControllerName] = useState('A. Mercer (Duty Operations Lead)');
   const [dispatchNote, setDispatchNote] = useState(
     'Verified runway/track capacity and standby crew coverage. Authorized once-only real traveler notifications.'
@@ -481,6 +660,284 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </tbody>
               </table>
             </div>
+          </HoloCard3D>
+
+          {/* Post-Notification Outbound Recovery Call (TTS Alternatives + STT Rebooking) */}
+          <HoloCard3D intensity="subtle" className="p-5 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-white/10">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <PhoneCall className="w-4 h-4 text-sky-400" />
+                  <span>Post-Notification Recovery Voice Call (TTS & Speech-to-Text)</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">
+                  Place an automated follow-up call after notifications are sent, speak the available alternatives via Text-to-Speech, capture the traveler&apos;s spoken preference via Speech-to-Text, and complete rebooking.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAutoSpeakCall((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md gloss-secondary text-slate-200 whitespace-nowrap self-start"
+              >
+                <Volume2 className={`w-3.5 h-3.5 ${autoSpeakCall ? 'text-emerald-400' : 'text-slate-400'}`} />
+                <span>{autoSpeakCall ? 'Auto TTS Audio On' : 'TTS Muted'}</span>
+              </button>
+            </div>
+
+            {/* Call Dialer Bar */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div className="md:col-span-3">
+                <label
+                  htmlFor="call-pax-select"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
+                  Affected Traveler
+                </label>
+                <select
+                  id="call-pax-select"
+                  value={callPnr}
+                  onChange={(e) => handleSelectCallPassenger(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  {event.impactedPassengers.map((p) => (
+                    <option key={p.id} value={p.pnr} className="bg-slate-900">
+                      {p.pnr} · {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="call-country-code"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
+                  Country Code
+                </label>
+                <select
+                  id="call-country-code"
+                  value={callCountryCode}
+                  onChange={(e) => setCallCountryCode(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  <option value="+1" className="bg-slate-900">+1 (US/CA)</option>
+                  <option value="+91" className="bg-slate-900">+91 (IN)</option>
+                  <option value="+44" className="bg-slate-900">+44 (UK)</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-3">
+                <label
+                  htmlFor="call-phone-input"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
+                  Real-Time Phone Number
+                </label>
+                <input
+                  id="call-phone-input"
+                  type="tel"
+                  value={callPhone}
+                  onChange={(e) => setCallPhone(e.target.value)}
+                  placeholder="8300040320"
+                  className="w-full px-3 py-2 text-xs font-mono bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="call-lang-select"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
+                  Call Language
+                </label>
+                <select
+                  id="call-lang-select"
+                  value={callLanguage}
+                  onChange={(e) => setCallLanguage(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  {CALL_LOCALES.map((loc) => (
+                    <option key={loc.code} value={loc.code} className="bg-slate-900">
+                      {loc.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <button
+                  type="button"
+                  disabled={!streamConnected || isCallProcessing || !callPhone.trim()}
+                  onClick={() => {
+                    const matched = event.impactedPassengers.find((p) => p.pnr === callPnr);
+                    setPassengerSpeech('');
+                    onInitiateRecoveryCall({
+                      eventId: event.id,
+                      phoneNumber: callPhone.trim(),
+                      countryCode: callCountryCode,
+                      language: callLanguage,
+                      pnr: callPnr || matched?.pnr || 'PRIORITY',
+                      passengerName: matched?.name || 'Traveler',
+                    });
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold gloss-primary text-white rounded-md disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span>{isCallProcessing ? 'Calling...' : 'Place Call'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Active Outbound Call Session (TTS Spoken Alternatives + STT Rebooking) */}
+            {latestCall && (
+              <div className="tile-3d rounded-xl p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10 text-xs">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span className="font-mono font-semibold text-sky-300">{latestCall.id}</span>
+                    <span className="font-medium text-white">
+                      {latestCall.passengerName} ({latestCall.pnr})
+                    </span>
+                    <span className="font-mono text-slate-300">{latestCall.phoneNumber}</span>
+                    <span className="text-slate-400">· {latestCall.callMode}</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`font-semibold ${
+                        latestCall.callStatus === 'Rebooked'
+                          ? 'text-emerald-400'
+                          : 'text-sky-300'
+                      }`}
+                    >
+                      {latestCall.callStatus}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => speakTts(latestCall.spokenPrompt, latestCall.language)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium gloss-secondary rounded text-slate-200 whitespace-nowrap"
+                    >
+                      <Volume2 className="w-3 h-3 text-sky-400" />
+                      <span>Replay Alternatives TTS</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-300">
+                  <span className="text-slate-400">Call Dispatch Status: </span>
+                  <span>{latestCall.statusDetail}</span>
+                </div>
+
+                {/* Spoken TTS Script */}
+                <div className="p-3 rounded-lg bg-black/35 border border-white/10 text-xs space-y-1">
+                  <div className="text-sky-300 font-medium">Spoken Outbound Prompt (TTS)</div>
+                  <div className="text-slate-200 leading-relaxed">{latestCall.spokenPrompt}</div>
+                </div>
+
+                {/* Spoken Alternatives Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {latestCall.alternatives.map((alt) => {
+                    const isChosen = latestCall.selectedAlternative === alt.label;
+                    return (
+                      <div
+                        key={alt.index}
+                        className={`tile-3d rounded-lg p-3 text-xs space-y-1 ${
+                          isChosen ? 'border-emerald-400/60 bg-emerald-500/15' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold text-sky-300">{alt.label}</span>
+                          <span className="text-slate-400">{alt.delayLabel}</span>
+                        </div>
+                        <div className="font-medium text-white leading-snug">{alt.title}</div>
+                        <div className="font-mono text-emerald-400">{alt.serviceCode}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* STT Capture & Confirm Rebooking */}
+                {latestCall.callStatus !== 'Rebooked' ? (
+                  <div className="pt-2 border-t border-white/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-200">
+                        Passenger Spoken Response (Speech-to-Text)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={toggleCallSpeechMic}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+                            isListeningMic
+                              ? 'bg-rose-600/80 border border-rose-400/50 text-white'
+                              : 'gloss-secondary text-slate-200'
+                          }`}
+                        >
+                          {isListeningMic ? (
+                            <MicOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Mic className="w-3.5 h-3.5 text-sky-400" />
+                          )}
+                          <span>
+                            {isListeningMic ? 'Stop Listening' : 'Speak Choice via Mic (STT)'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {micNotice && <div className="text-xs text-sky-300">{micNotice}</div>}
+
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <input
+                        type="text"
+                        value={passengerSpeech}
+                        onChange={(e) => setPassengerSpeech(e.target.value)}
+                        placeholder='Speak into mic or enter passenger reply (e.g. "Rebook me on Alternative 1")'
+                        className="flex-1 px-3 py-2 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={!streamConnected || isCallProcessing || !passengerSpeech.trim()}
+                        onClick={() =>
+                          onCompleteRecoveryCallSpeech({
+                            callId: latestCall.id,
+                            passengerSpeech: passengerSpeech.trim(),
+                          })
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold gloss-primary text-white rounded-md disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Confirm Speech Rebooking</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-lg bg-emerald-950/30 border border-emerald-400/35 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-emerald-300">
+                        Rebooked via Voice Call · {latestCall.selectedAlternative} ({latestCall.rebookedService})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakTts(latestCall.confirmationSpeech, latestCall.language)
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium gloss-secondary rounded text-slate-200"
+                      >
+                        <Volume2 className="w-3 h-3 text-emerald-400" />
+                        <span>Play Confirmation TTS</span>
+                      </button>
+                    </div>
+                    <div className="text-slate-300">
+                      Passenger Speech (STT): &ldquo;{latestCall.passengerSpeech}&rdquo;
+                    </div>
+                    <div className="text-slate-100 leading-relaxed">
+                      Spoken Confirmation (TTS): &ldquo;{latestCall.confirmationSpeech}&rdquo;
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </HoloCard3D>
         </>
       )}

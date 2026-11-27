@@ -181,8 +181,39 @@ export interface FeedEvent {
   approvalRecord: ApprovalRecord | null;
   notifications: NotificationRecord[];
   voiceSessions?: VoiceRebookSession[];
+  voiceCalls?: VoiceCallRecord[];
   visionScans?: VisionCrowdScan[];
   workOrders?: WorkOrderRecord[];
+}
+
+export interface VoiceCallAlternative {
+  index: string;
+  label: string;
+  optionLabel: string;
+  title: string;
+  serviceCode: string;
+  delayLabel: string;
+}
+
+export interface VoiceCallRecord {
+  id: string;
+  eventId: string;
+  passengerId?: string | null;
+  pnr: string;
+  passengerName: string;
+  phoneNumber: string;
+  language: string;
+  callMode: string;
+  providerCallSid?: string;
+  callStatus: string;
+  statusDetail: string;
+  alternatives: VoiceCallAlternative[];
+  spokenPrompt: string;
+  passengerSpeech: string;
+  selectedAlternative: string;
+  rebookedService: string;
+  confirmationSpeech: string;
+  createdAt: string;
 }
 
 export interface VoiceRebookSession {

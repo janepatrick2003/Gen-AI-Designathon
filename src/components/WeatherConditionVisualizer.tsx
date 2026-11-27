@@ -32,7 +32,7 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
   let conditionKey = 'nominal';
   let conditionTitle = 'Clear Corridor Operations';
   let conditionDetail = `${params.hubCode} visibility and wind limits nominal`;
-  let tintClass = 'from-sky-950/70 via-slate-900/75 to-emerald-950/40';
+  let tintClass = 'from-[#07125E]/85 via-[#040D43]/85 to-emerald-950/35';
   let IconComponent = Sun;
   let iconColor = 'text-emerald-400';
 
@@ -41,58 +41,58 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
       conditionKey = 'microburst';
       conditionTitle = 'Severe Crosswind & Wind Shear';
       conditionDetail = `${params.crosswindKt} kt gusts · -${params.windShearKt} kt shear loss`;
-      tintClass = 'from-rose-950/75 via-slate-900/80 to-amber-950/50';
+      tintClass = 'from-[#3A0A14]/85 via-[#07125E]/85 to-[#2B1F03]/55';
       IconComponent = CloudLightning;
-      iconColor = 'text-rose-400';
+      iconColor = 'text-[#DA2D2C]';
     } else if (params.icingMm > 4 || (params.temperatureC <= 0 && params.icingMm > 2)) {
       conditionKey = 'icing';
       conditionTitle = 'Freezing Icing & Catenary Frost';
       conditionDetail = `${params.icingMm.toFixed(1)} mm accretion at ${params.temperatureC} °C`;
-      tintClass = 'from-cyan-950/75 via-slate-900/80 to-sky-950/60';
+      tintClass = 'from-[#07125E]/90 via-[#040D43]/85 to-[#3C2CDA]/45';
       IconComponent = Snowflake;
-      iconColor = 'text-cyan-300';
+      iconColor = 'text-[#14CBDE]';
     } else if (params.rvrFt < 2400) {
       conditionKey = 'fog';
       conditionTitle = 'Low-Visibility RVR Fog Bank';
       conditionDetail = `${params.rvrFt.toLocaleString()} ft visual range`;
-      tintClass = 'from-slate-800/80 via-slate-900/85 to-amber-950/45';
+      tintClass = 'from-[#111D6E]/85 via-[#07125E]/90 to-[#2B1F03]/45';
       IconComponent = CloudFog;
-      iconColor = 'text-amber-300';
+      iconColor = 'text-[#F4CB4E]';
     } else if (params.crosswindKt > 35 || params.windShearKt > 15) {
       conditionKey = 'gusts';
       conditionTitle = 'Elevated Crosswind Advisory';
       conditionDetail = `${params.crosswindKt} kt boundary gusts at ${params.hubCode}`;
-      tintClass = 'from-amber-950/65 via-slate-900/80 to-slate-900/70';
+      tintClass = 'from-[#2B1F03]/70 via-[#07125E]/85 to-[#040D43]/85';
       IconComponent = Wind;
-      iconColor = 'text-amber-400';
+      iconColor = 'text-[#EA9D00]';
     }
   } else {
     if (voltageFault) {
       conditionKey = 'voltage';
       conditionTitle = 'Catenary Traction Voltage Drop';
       conditionDetail = `${params.catenaryVoltageKv.toFixed(1)} kV (21.0 kV minimum)`;
-      tintClass = 'from-rose-950/75 via-slate-900/80 to-indigo-950/55';
+      tintClass = 'from-[#3A0A14]/80 via-[#07125E]/85 to-[#3C2CDA]/45';
       IconComponent = Zap;
-      iconColor = 'text-amber-400';
+      iconColor = 'text-[#EA9D00]';
     } else if (bearingFault) {
       conditionKey = 'bearing';
       conditionTitle = 'Wayside Hot Axle Bearing Alert';
       conditionDetail = `${params.bearingTempC} °C thermal spike detected`;
-      tintClass = 'from-rose-950/75 via-slate-900/80 to-orange-950/55';
+      tintClass = 'from-[#3A0A14]/85 via-[#07125E]/85 to-[#2B1F03]/55';
       IconComponent = Flame;
-      iconColor = 'text-rose-400';
+      iconColor = 'text-[#DA2D2C]';
     } else if (hydraulicFault) {
       conditionKey = 'hydraulic';
       conditionTitle = 'Aircraft Hydraulic Pressure Decay';
       conditionDetail = `${params.hydraulicPsi.toLocaleString()} psi (2,800 psi min)`;
-      tintClass = 'from-amber-950/70 via-slate-900/80 to-slate-900/70';
+      tintClass = 'from-[#2B1F03]/75 via-[#07125E]/85 to-[#040D43]/85';
       IconComponent = Zap;
-      iconColor = 'text-amber-300';
+      iconColor = 'text-[#F4CB4E]';
     } else {
       conditionKey = 'asset_nominal';
       conditionTitle = 'Traction & Fleet Systems Nominal';
       conditionDetail = `${params.catenaryVoltageKv.toFixed(1)} kV · ${params.hydraulicPsi.toLocaleString()} psi`;
-      tintClass = 'from-sky-950/65 via-slate-900/75 to-emerald-950/40';
+      tintClass = 'from-[#07125E]/85 via-[#040D43]/85 to-emerald-950/35';
       IconComponent = Zap;
       iconColor = 'text-emerald-400';
     }
@@ -109,7 +109,7 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
       {simMode === 'weather' && (
         <motion.div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none bg-gradient-to-r from-slate-200/20 via-slate-300/25 to-slate-100/15 backdrop-blur-[2px] rounded-xl"
+          className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#CBD0E5]/20 via-[#EEEFF2]/25 to-[#F8F8F9]/15 backdrop-blur-[2px] rounded-xl"
           animate={{ opacity: fogNorm * 0.65 }}
           transition={{ duration: 0.25 }}
         />
@@ -119,7 +119,7 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
       {simMode === 'weather' && (
         <motion.div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none rounded-xl border-2 border-cyan-300/50"
+          className="absolute inset-0 pointer-events-none rounded-xl border-2 border-[#14CBDE]/60"
           animate={{ opacity: iceNorm * 0.85 }}
           transition={{ duration: 0.25 }}
         />
@@ -129,12 +129,12 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
       {simMode === 'weather' && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none overflow-hidden opacity-45 rounded-xl"
+          className="absolute inset-0 pointer-events-none overflow-hidden opacity-50 rounded-xl"
         >
           {[18, 38, 62, 82].map((topPct, idx) => (
             <motion.div
               key={topPct}
-              className="absolute h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-sky-300 to-transparent"
+              className="absolute h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-[#14CBDE] to-transparent"
               style={{ top: `${topPct}%`, width: `${90 + idx * 25}px` }}
               animate={{ x: ['-140px', '560px'], opacity: [0, 0.2 + windNorm * 0.8, 0] }}
               transition={{

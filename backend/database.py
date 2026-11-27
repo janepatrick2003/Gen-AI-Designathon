@@ -214,6 +214,28 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (event_id) REFERENCES feed_events(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS voice_calls (
+                id TEXT PRIMARY KEY,
+                event_id TEXT NOT NULL,
+                passenger_id TEXT,
+                pnr TEXT NOT NULL,
+                passenger_name TEXT NOT NULL,
+                phone_number TEXT NOT NULL,
+                language TEXT NOT NULL,
+                call_mode TEXT NOT NULL,
+                provider_call_sid TEXT NOT NULL DEFAULT '',
+                call_status TEXT NOT NULL,
+                status_detail TEXT NOT NULL DEFAULT '',
+                alternatives_json TEXT NOT NULL,
+                spoken_prompt TEXT NOT NULL,
+                passenger_speech TEXT NOT NULL DEFAULT '',
+                selected_alternative TEXT NOT NULL DEFAULT '',
+                rebooked_service TEXT NOT NULL DEFAULT '',
+                confirmation_speech TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (event_id) REFERENCES feed_events(id) ON DELETE CASCADE
+            );
             """
         )
 
@@ -615,6 +637,32 @@ def get_all_events() -> list[dict[str, Any]]:
                     (eid,),
                 ).fetchall()
             ]
+            voice_calls = [
+                {
+                    "id": vc["id"],
+                    "eventId": vc["event_id"],
+                    "passengerId": vc["passenger_id"],
+                    "pnr": vc["pnr"],
+                    "passengerName": vc["passenger_name"],
+                    "phoneNumber": vc["phone_number"],
+                    "language": vc["language"],
+                    "callMode": vc["call_mode"],
+                    "providerCallSid": vc["provider_call_sid"],
+                    "callStatus": vc["call_status"],
+                    "statusDetail": vc["status_detail"],
+                    "alternatives": json.loads(vc["alternatives_json"]),
+                    "spokenPrompt": vc["spoken_prompt"],
+                    "passengerSpeech": vc["passenger_speech"],
+                    "selectedAlternative": vc["selected_alternative"],
+                    "rebookedService": vc["rebooked_service"],
+                    "confirmationSpeech": vc["confirmation_speech"],
+                    "createdAt": vc["created_at"],
+                }
+                for vc in conn.execute(
+                    "SELECT * FROM voice_calls WHERE event_id = ? ORDER BY rowid DESC",
+                    (eid,),
+                ).fetchall()
+            ]
 
             results.append(
                 {
@@ -638,6 +686,7 @@ def get_all_events() -> list[dict[str, Any]]:
                     "approvalRecord": approval_record,
                     "notifications": notifications,
                     "voiceSessions": voice_sessions,
+                    "voiceCalls": voice_calls,
                     "visionScans": vision_scans,
                     "workOrders": work_orders,
                 }
@@ -929,6 +978,109 @@ def save_voice_session(session: dict[str, Any]) -> None:
             )
 
 
+def _row_to_voice_call(vc: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": vc["id"],
+        "eventId": vc["event_id"],
+        "passengerId": vc["passenger_id"],
+        "pnr": vc["pnr"],
+        "passengerName": vc["passenger_name"],
+        "phoneNumber": vc["phone_number"],
+        "language": vc["language"],
+        "callMode": vc["call_mode"],
+        "providerCallSid": vc["provider_call_sid"],
+        "callStatus": vc["call_status"],
+        "statusDetail": vc["status_detail"],
+        "alternatives": json.loads(vc["alternatives_json"]),
+        "spokenPrompt": vc["spoken_prompt"],
+        "passengerSpeech": vc["passenger_speech"],
+        "selectedAlternative": vc["selected_alternative"],
+        "rebookedService": vc["rebooked_service"],
+        "confirmationSpeech": vc["confirmation_speech"],
+        "createdAt": vc["created_at"],
+    }
+
+
+def save_voice_call(call: dict[str, Any]) -> dict[str, Any]:
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO voice_calls (
+                id, event_id, passenger_id, pnr, passenger_name, phone_number, language,
+                call_mode, provider_call_sid, call_status, status_detail, alternatives_json,
+                spoken_prompt, passenger_speech, selected_alternative, rebooked_service,
+                confirmation_speech, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                call["id"],
+                call["eventId"],
+                call.get("passengerId"),
+                call["pnr"],
+                call["passengerName"],
+                call["phoneNumber"],
+                call["language"],
+                call["callMode"],
+                call.get("providerCallSid", ""),
+                call["callStatus"],
+                call.get("statusDetail", ""),
+                json.dumps(call.get("alternatives", [])),
+                call["spokenPrompt"],
+                call.get("passengerSpeech", ""),
+                call.get("selectedAlternative", ""),
+                call.get("rebookedService", ""),
+                call.get("confirmationSpeech", ""),
+                call["createdAt"],
+            ),
+        )
+    return call
+
+
+def get_voice_call(call_id: str) -> dict[str, Any] | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM voice_calls WHERE id = ?", (call_id,)).fetchone()
+    return _row_to_voice_call(row) if row else None
+
+
+def update_voice_call(
+    call_id: str,
+    call_status: str | None = None,
+    status_detail: str | None = None,
+    passenger_speech: str | None = None,
+    selected_alternative: str | None = None,
+    rebooked_service: str | None = None,
+    confirmation_speech: str | None = None,
+) -> dict[str, Any]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM voice_calls WHERE id = ?", (call_id,)).fetchone()
+        if not row:
+            raise ValueError("Voice call not found")
+
+        new_status = call_status if call_status is not None else row["call_status"]
+        new_detail = status_detail if status_detail is not None else row["status_detail"]
+        new_speech = passenger_speech if passenger_speech is not None else row["passenger_speech"]
+        new_alt = selected_alternative if selected_alternative is not None else row["selected_alternative"]
+        new_srv = rebooked_service if rebooked_service is not None else row["rebooked_service"]
+        new_conf = confirmation_speech if confirmation_speech is not None else row["confirmation_speech"]
+
+        conn.execute(
+            """
+            UPDATE voice_calls
+            SET call_status = ?, status_detail = ?, passenger_speech = ?,
+                selected_alternative = ?, rebooked_service = ?, confirmation_speech = ?
+            WHERE id = ?
+            """,
+            (new_status, new_detail, new_speech, new_alt, new_srv, new_conf, call_id),
+        )
+        if new_srv and row["pnr"]:
+            conn.execute(
+                "UPDATE impacted_passengers SET recommended_action = ? WHERE event_id = ? AND pnr = ?",
+                (f"Voice Call Rebooked ({new_alt or 'Confirmed'}) -> {new_srv}", row["event_id"], row["pnr"]),
+            )
+        updated = conn.execute("SELECT * FROM voice_calls WHERE id = ?", (call_id,)).fetchone()
+    return _row_to_voice_call(updated)
+
+
 def save_vision_scan(scan: dict[str, Any]) -> None:
     with get_conn() as conn:
         conn.execute(
@@ -1016,8 +1168,16 @@ def seed_initial_db_if_empty() -> None:
     init_db()
     with get_conn() as conn:
         cnt = conn.execute("SELECT COUNT(*) as cnt FROM feed_events").fetchone()["cnt"]
-    if cnt > 0:
-        return
+        if cnt > 0:
+            conn.execute(
+                """
+                UPDATE impacted_passengers
+                SET name = ?, preferred_channel = 'SMS', contact = '+918300040320', is_real_user = 1
+                WHERE contact = 'roster-sim://sms-1'
+                """,
+                ("Aarav Sharma",),
+            )
+            return
 
     now_ms = int(time.time() * 1000)
     den_weather = evaluate_disruption_from_params(

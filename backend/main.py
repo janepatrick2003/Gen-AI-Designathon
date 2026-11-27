@@ -1,9 +1,17 @@
+import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import os
+import time
+from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import parse_qs
+from xml.sax.saxutils import escape as xml_escape
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import uvicorn
@@ -16,25 +24,34 @@ from database import (  # noqa: E402
     get_all_events,
     get_next_event_id,
     get_station_telemetry,
+    get_voice_call,
     persist_approval_and_notifications,
     retry_notification_once,
     save_event,
     save_station_telemetry,
     save_vision_scan,
+    save_voice_call,
     save_voice_session,
     save_work_order,
     seed_initial_db_if_empty,
     update_event_lifecycle,
+    update_voice_call,
     update_work_order_status,
 )
 from langgraph_agents import (  # noqa: E402
     run_dispatch_langgraph,
     run_disruption_langgraph,
+    run_outbound_call_rebook_langgraph,
     run_vision_crowd_langgraph,
     run_voice_rebook_langgraph,
     run_work_order_langgraph,
 )
-from llm_client import get_llm_provider_name  # noqa: E402
+from notifier import (  # noqa: E402
+    build_recovery_alternatives,
+    compose_outbound_call_prompt,
+    normalize_phone_e164,
+    place_outbound_voice_call,
+)
 
 seed_initial_db_if_empty()
 
@@ -214,6 +231,158 @@ async def patch_work_order_status(
         return {"ok": True, "workOrder": updated}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+def _verify_twilio_signature_if_enabled(request: Request, params: dict[str, str]) -> bool:
+    auth_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+    public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    sig = request.headers.get("X-Twilio-Signature", "").strip()
+    if not auth_token or not public_base or not sig:
+        return True
+    full_url = f"{public_base}{request.url.path}"
+    data_str = full_url + "".join(f"{k}{params[k]}" for k in sorted(params.keys()))
+    digest = hmac.new(auth_token.encode("utf-8"), data_str.encode("utf-8"), hashlib.sha1).digest()
+    expected = base64.b64encode(digest).decode("utf-8")
+    return hmac.compare_digest(expected, sig)
+
+
+@app.api_route("/api/voice/twiml/outbound/{call_id}", methods=["GET", "POST"])
+async def voice_twiml_outbound(call_id: str, request: Request) -> Response:
+    call = get_voice_call(call_id)
+    if not call:
+        return Response(
+            content='<Response><Say>Call session not found.</Say><Hangup/></Response>',
+            media_type="application/xml",
+            status_code=404,
+        )
+
+    raw_body = (await request.body()).decode("utf-8", errors="ignore")
+    parsed_form = {k: v[0] for k, v in parse_qs(raw_body).items() if v}
+    if not _verify_twilio_signature_if_enabled(request, parsed_form):
+        raise HTTPException(status_code=403, detail="Invalid signature")
+
+    public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    gather_url = xml_escape(f"{public_base}/api/voice/twiml/gather/{call_id}")
+    lang = xml_escape(call.get("language") or "en-US")
+    prompt_text = xml_escape(call["spokenPrompt"])
+
+    twiml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        "<Response>"
+        f'<Gather input="speech dtmf" action="{gather_url}" method="POST" speechTimeout="auto" language="{lang}">'
+        f'<Say voice="alice" language="{lang}">{prompt_text}</Say>'
+        "</Gather>"
+        '<Say voice="alice">We did not hear a selection. Please check your Meridian mobile pass or call support.</Say>'
+        "</Response>"
+    )
+    return Response(content=twiml, media_type="application/xml")
+
+
+@app.post("/api/voice/twiml/gather/{call_id}")
+async def voice_twiml_gather(call_id: str, request: Request) -> Response:
+    call = get_voice_call(call_id)
+    if not call:
+        return Response(
+            content='<Response><Say>Call record not found.</Say><Hangup/></Response>',
+            media_type="application/xml",
+            status_code=404,
+        )
+
+    raw_body = (await request.body()).decode("utf-8", errors="ignore")
+    form = {k: v[0] for k, v in parse_qs(raw_body).items() if v}
+    if not _verify_twilio_signature_if_enabled(request, form):
+        raise HTTPException(status_code=403, detail="Invalid signature")
+
+    speech_result = form.get("SpeechResult", "").strip()
+    digits = form.get("Digits", "").strip()
+    events = get_all_events()
+    event = next((e for e in events if e["id"] == call["eventId"]), None)
+    if not event:
+        return Response(
+            content='<Response><Say>Disruption event not available.</Say><Hangup/></Response>',
+            media_type="application/xml",
+        )
+
+    async def emit_call(msg: dict[str, Any]) -> None:
+        await ws_manager.broadcast({"eventId": call["eventId"], **msg})
+
+    result = await run_outbound_call_rebook_langgraph(
+        event=event,
+        call_record=call,
+        passenger_speech=speech_result or f"Pressed {digits or '1'}",
+        digits=digits,
+        emit=emit_call,
+    )
+    updated_call = update_voice_call(
+        call_id=call_id,
+        call_status="Rebooked",
+        status_detail="Confirmed via live phone speech",
+        passenger_speech=speech_result or f"DTMF {digits or '1'}",
+        selected_alternative=result["selectedAlternative"],
+        rebooked_service=result["rebookedService"],
+        confirmation_speech=result["confirmationSpeech"],
+    )
+    session = {
+        "id": f"VOX-{int(time.time() * 1000) % 1000000}",
+        "eventId": call["eventId"],
+        "channel": "Phone",
+        "language": call["language"],
+        "detectedLanguage": call["language"],
+        "pnr": call["pnr"],
+        "passengerName": call["passengerName"],
+        "transcript": speech_result or f"DTMF {digits or '1'}",
+        "intent": f"outbound_call_{result['selectedAlternative'].lower().replace(' ', '_')}",
+        "rebookedService": result["rebookedService"],
+        "replyText": result["confirmationSpeech"],
+        "actionTaken": result["actionTaken"],
+        "llmProvider": "autonomous-recovery-engine",
+        "createdAt": datetime.now().strftime("%H:%M:%S PST"),
+    }
+    save_voice_session(session)
+    await ws_manager.broadcast({
+        "type": "voice_call:updated",
+        "eventId": call["eventId"],
+        "call": updated_call,
+    })
+    await ws_manager.broadcast({
+        "type": "voice:rebook_completed",
+        "eventId": call["eventId"],
+        "session": session,
+    })
+
+    conf_xml = xml_escape(result["confirmationSpeech"])
+    twiml = f'<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="alice">{conf_xml}</Say><Hangup/></Response>'
+    return Response(content=twiml, media_type="application/xml")
+
+
+@app.post("/api/voice/twiml/status/{call_id}")
+async def voice_twiml_status(call_id: str, request: Request) -> dict[str, Any]:
+    call = get_voice_call(call_id)
+    if not call:
+        return {"ok": False}
+    raw_body = (await request.body()).decode("utf-8", errors="ignore")
+    form = {k: v[0] for k, v in parse_qs(raw_body).items() if v}
+    if not _verify_twilio_signature_if_enabled(request, form):
+        raise HTTPException(status_code=403, detail="Invalid signature")
+
+    raw_status = form.get("CallStatus", "").lower()
+    if call["callStatus"] != "Rebooked":
+        mapped = {
+            "queued": "Dialing",
+            "ringing": "Ringing",
+            "in-progress": "Speaking Alternatives",
+            "completed": "Completed",
+            "busy": "No Answer / Retry Ready",
+            "no-answer": "No Answer / Retry Ready",
+            "failed": "Call Failed",
+        }.get(raw_status, call["callStatus"])
+        updated = update_voice_call(call_id=call_id, call_status=mapped)
+        await ws_manager.broadcast({
+            "type": "voice_call:updated",
+            "eventId": call["eventId"],
+            "call": updated,
+        })
+    return {"ok": True}
 
 
 @app.websocket("/ws/agents")
@@ -431,6 +600,194 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     await websocket.send_json({
                         "type": "graph:error",
                         "message": "Work-order pipeline encountered an error. Please retry.",
+                    })
+
+            elif action == "initiate_recovery_call":
+                event_id = str(payload.get("eventId", "")).strip()
+                raw_phone = str(payload.get("phoneNumber", "")).strip()
+                country_code = str(payload.get("countryCode", "")).strip() or os.getenv("DEFAULT_PHONE_COUNTRY_CODE", "+91")
+                language = str(payload.get("language", "en-US")).strip()[:16]
+                pnr_hint = str(payload.get("pnr", "")).strip()[:10]
+                pax_name_hint = str(payload.get("passengerName", "")).strip()[:80]
+
+                normalized_phone = normalize_phone_e164(raw_phone, country_code)
+                digits_only = "".join(ch for ch in normalized_phone if ch.isdigit())
+                if len(digits_only) < 10 or len(digits_only) > 15:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Enter a valid 10-to-15 digit traveler phone number.",
+                    })
+                    continue
+
+                events = get_all_events()
+                event = next((e for e in events if e["id"] == event_id), None)
+                if not event:
+                    await websocket.send_json({"type": "graph:error", "message": "Event not found for voice call."})
+                    continue
+
+                passengers = event.get("impactedPassengers", [])
+                matched_pax = next(
+                    (p for p in passengers if pnr_hint and p["pnr"].upper() == pnr_hint.upper()),
+                    passengers[0] if passengers else None,
+                )
+                pax_name = pax_name_hint or (matched_pax["name"] if matched_pax else "Valued Traveler")
+                pnr = pnr_hint or (matched_pax["pnr"] if matched_pax else "PRIORITY")
+                pax_id = matched_pax["id"] if matched_pax else None
+
+                selected_opt = next(
+                    (o for o in event.get("recoveryOptions", []) if o["id"] == event.get("selectedOptionId")),
+                    None,
+                )
+                alternatives = build_recovery_alternatives(event, selected_opt)
+                spoken_prompt = compose_outbound_call_prompt(
+                    passenger_name=pax_name,
+                    pnr=pnr,
+                    event_title=event["title"],
+                    alternatives=alternatives,
+                )
+
+                call_id = f"CALL-{int(time.time() * 1000) % 1000000}"
+                await ws_manager.broadcast({
+                    "eventId": event_id,
+                    "type": "agent:started",
+                    "agent": "outbound_voice_caller_agent",
+                    "label": "Outbound Recovery Call Agent",
+                    "message": f"Dialing {normalized_phone} for {pax_name} ({pnr}) and preparing TTS alternatives...",
+                })
+
+                public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+                twiml_url = f"{public_base}/api/voice/twiml/outbound/{call_id}" if public_base else None
+                status_cb = f"{public_base}/api/voice/twiml/status/{call_id}" if public_base else None
+
+                draft_call = {
+                    "id": call_id,
+                    "eventId": event_id,
+                    "passengerId": pax_id,
+                    "pnr": pnr,
+                    "passengerName": pax_name,
+                    "phoneNumber": normalized_phone,
+                    "language": language,
+                    "callMode": "Telephony + Interactive TTS/STT" if public_base else "Voice Call Bridge (TTS/STT)",
+                    "providerCallSid": "",
+                    "callStatus": "Speaking Alternatives",
+                    "statusDetail": "Preparing call...",
+                    "alternatives": alternatives,
+                    "spokenPrompt": spoken_prompt,
+                    "passengerSpeech": "",
+                    "selectedAlternative": "",
+                    "rebookedService": "",
+                    "confirmationSpeech": "",
+                    "createdAt": datetime.now().strftime("%H:%M:%S PST"),
+                }
+                save_voice_call(draft_call)
+
+                placed_ok, call_sid, detail = await asyncio.to_thread(
+                    place_outbound_voice_call,
+                    normalized_phone,
+                    spoken_prompt,
+                    twiml_url,
+                    status_cb,
+                    language,
+                )
+                call_mode = (
+                    "Real Phone Call (Two-Way)"
+                    if (placed_ok and twiml_url)
+                    else ("Real Phone Dialed + Live TTS/STT" if placed_ok else "Live Browser TTS/STT Call")
+                )
+                updated_call = save_voice_call({
+                    **draft_call,
+                    "callMode": call_mode,
+                    "providerCallSid": call_sid,
+                    "callStatus": "Ringing / Speaking Alternatives" if placed_ok else "Speaking Alternatives",
+                    "statusDetail": detail,
+                })
+
+                await ws_manager.broadcast({
+                    "eventId": event_id,
+                    "type": "agent:completed",
+                    "agent": "outbound_voice_caller_agent",
+                    "label": "Outbound Recovery Call Agent",
+                    "message": detail,
+                })
+                await ws_manager.broadcast({
+                    "type": "voice_call:started",
+                    "eventId": event_id,
+                    "call": updated_call,
+                })
+
+            elif action == "complete_recovery_call_speech":
+                call_id = str(payload.get("callId", "")).strip()
+                passenger_speech = str(payload.get("passengerSpeech", "")).strip()
+                digits = str(payload.get("digits", "")).strip()[:4]
+                if not call_id or (not passenger_speech and not digits):
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Speak or enter the passenger's alternative choice to complete rebooking.",
+                    })
+                    continue
+
+                call = get_voice_call(call_id)
+                if not call:
+                    await websocket.send_json({"type": "graph:error", "message": "Call record not found."})
+                    continue
+
+                events = get_all_events()
+                event = next((e for e in events if e["id"] == call["eventId"]), None)
+                if not event:
+                    await websocket.send_json({"type": "graph:error", "message": "Parent event not found."})
+                    continue
+
+                async def emit_call_rebook(msg: dict[str, Any]) -> None:
+                    await ws_manager.broadcast({"eventId": call["eventId"], **msg})
+
+                try:
+                    result = await run_outbound_call_rebook_langgraph(
+                        event=event,
+                        call_record=call,
+                        passenger_speech=passenger_speech,
+                        digits=digits,
+                        emit=emit_call_rebook,
+                    )
+                    updated_call = update_voice_call(
+                        call_id=call_id,
+                        call_status="Rebooked",
+                        status_detail="Confirmed via live speech-to-text rebooking",
+                        passenger_speech=passenger_speech or f"DTMF {digits}",
+                        selected_alternative=result["selectedAlternative"],
+                        rebooked_service=result["rebookedService"],
+                        confirmation_speech=result["confirmationSpeech"],
+                    )
+                    session = {
+                        "id": f"VOX-{int(time.time() * 1000) % 1000000}",
+                        "eventId": call["eventId"],
+                        "channel": "Phone",
+                        "language": call["language"],
+                        "detectedLanguage": call["language"],
+                        "pnr": call["pnr"],
+                        "passengerName": call["passengerName"],
+                        "transcript": f"[{call['phoneNumber']}] {passenger_speech or digits}",
+                        "intent": f"outbound_call_{result['selectedAlternative'].lower().replace(' ', '_')}",
+                        "rebookedService": result["rebookedService"],
+                        "replyText": result["confirmationSpeech"],
+                        "actionTaken": result["actionTaken"],
+                        "llmProvider": "autonomous-recovery-engine",
+                        "createdAt": datetime.now().strftime("%H:%M:%S PST"),
+                    }
+                    save_voice_session(session)
+                    await ws_manager.broadcast({
+                        "type": "voice_call:updated",
+                        "eventId": call["eventId"],
+                        "call": updated_call,
+                    })
+                    await ws_manager.broadcast({
+                        "type": "voice:rebook_completed",
+                        "eventId": call["eventId"],
+                        "session": session,
+                    })
+                except Exception:
+                    await websocket.send_json({
+                        "type": "graph:error",
+                        "message": "Call rebooking pipeline encountered an error. Please retry.",
                     })
 
     except WebSocketDisconnect:

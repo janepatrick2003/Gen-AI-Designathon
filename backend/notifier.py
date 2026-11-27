@@ -2,6 +2,7 @@ import os
 import smtplib
 from email.message import EmailMessage
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 import httpx
 
 from llm_client import personalize_traveler_message_with_azure_llm
@@ -13,7 +14,150 @@ def _is_valid_email(value: str) -> bool:
 
 def _is_valid_phone(value: str) -> bool:
     digits = "".join(ch for ch in value if ch.isdigit())
-    return len(digits) >= 10 and not value.startswith("roster-sim://")
+    return 10 <= len(digits) <= 15 and not value.startswith("roster-sim://")
+
+
+def normalize_phone_e164(phone: str, country_code: str | None = None) -> str:
+    raw = (phone or "").strip()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if not digits:
+        return ""
+    if raw.startswith("+"):
+        return f"+{digits}"
+    prefix = (country_code or os.getenv("DEFAULT_PHONE_COUNTRY_CODE", "+91")).strip()
+    if not prefix.startswith("+"):
+        prefix = f"+{''.join(ch for ch in prefix if ch.isdigit()) or '91'}"
+    prefix_digits = prefix.lstrip("+")
+    if len(digits) == 10:
+        return f"+{prefix_digits}{digits}"
+    return f"+{digits}"
+
+
+def build_recovery_alternatives(
+    event: dict[str, Any],
+    selected_option: dict[str, Any] | None = None,
+) -> list[dict[str, str]]:
+    """Build concrete spoken recovery alternatives from the event options & impacted services."""
+    options = event.get("recoveryOptions", [])
+    services = event.get("impactedServices", [])
+    first_flight = next((s for s in services if s.get("mode") == "Flight"), None)
+    first_rail = next((s for s in services if s.get("mode") == "Rail"), None)
+
+    alternatives: list[dict[str, str]] = []
+    if options:
+        for idx, opt in enumerate(options[:3]):
+            target_srv = (
+                first_rail["code"]
+                if idx == 1 and first_rail
+                else (first_flight["code"] if first_flight else (services[0]["code"] if services else "Protected Express"))
+            )
+            alternatives.append({
+                "index": str(idx + 1),
+                "label": f"Alternative {idx + 1}",
+                "optionLabel": opt.get("label", f"Option {chr(65 + idx)}"),
+                "title": opt.get("title", "Protected Rebooking"),
+                "serviceCode": f"{target_srv} (Protected Bank)",
+                "delayLabel": f"+{opt.get('tradeOffs', {}).get('avgDelayMin', 20)} min est. delay",
+            })
+    elif selected_option:
+        srv_code = services[0]["code"] if services else "Protected Express"
+        alternatives.append({
+            "index": "1",
+            "label": "Alternative 1",
+            "optionLabel": selected_option.get("label", "Option A"),
+            "title": selected_option.get("title", "Priority Protected Departure"),
+            "serviceCode": f"{srv_code} (Protected Bank)",
+            "delayLabel": f"+{selected_option.get('tradeOffs', {}).get('avgDelayMin', 20)} min est. delay",
+        })
+
+    return alternatives
+
+
+def compose_outbound_call_prompt(
+    passenger_name: str,
+    pnr: str,
+    event_title: str,
+    alternatives: list[dict[str, str]],
+) -> str:
+    alt_parts = []
+    for alt in alternatives:
+        alt_parts.append(
+            f"Option {alt['index']}: {alt['title']} on {alt['serviceCode']}, {alt['delayLabel']}."
+        )
+    joined = " ".join(alt_parts)
+    return (
+        f"Hello {passenger_name}, this is Meridian Dispatch calling regarding your reservation {pnr} "
+        f"affected by {event_title}. Your notification has been sent, and here are your available rebooking alternatives. "
+        f"{joined} Please speak the option number or service you would like to confirm."
+    )
+
+
+def _extract_gateway_error(resp: httpx.Response) -> str:
+    try:
+        data = resp.json()
+        code = data.get("code")
+        msg = str(data.get("message", "")).strip()
+        if msg:
+            return f"{code}: {msg}" if code else msg
+    except Exception:
+        pass
+    return f"HTTP {resp.status_code}"
+
+
+def place_outbound_voice_call(
+    to_phone: str,
+    spoken_prompt: str,
+    twiml_url: str | None = None,
+    status_callback_url: str | None = None,
+    language: str = "en-US",
+) -> tuple[bool, str, str]:
+    """Place a real outbound voice call via telephony REST API when configured."""
+    sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
+    token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
+    from_num = normalize_phone_e164(os.getenv("TWILIO_FROM_NUMBER", "").strip())
+
+    normalized = normalize_phone_e164(to_phone)
+    if not _is_valid_phone(normalized):
+        return False, "", f"Invalid phone number: {to_phone}"
+
+    if not sid or not token or not from_num:
+        return (
+            False,
+            "",
+            "Live Browser Voice Call active (telephony gateway credentials not configured for PSTN dialing)",
+        )
+
+    url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json"
+    form_data: dict[str, str] = {
+        "To": normalized,
+        "From": from_num,
+    }
+    if twiml_url and twiml_url.startswith(("https://", "http://")):
+        form_data["Url"] = twiml_url
+        form_data["Method"] = "POST"
+        if status_callback_url and status_callback_url.startswith(("https://", "http://")):
+            form_data["StatusCallback"] = status_callback_url
+            form_data["StatusCallbackMethod"] = "POST"
+    else:
+        safe_text = xml_escape(spoken_prompt)
+        safe_lang = xml_escape(language or "en-US")
+        form_data["Twiml"] = f'<Response><Say voice="alice" language="{safe_lang}">{safe_text}</Say></Response>'
+
+    try:
+        resp = httpx.post(
+            url,
+            data=form_data,
+            auth=(sid, token),
+            timeout=14.0,
+        )
+        if 200 <= resp.status_code < 300:
+            body = resp.json()
+            call_sid = str(body.get("sid", ""))
+            return True, call_sid, f"Real outbound call placed from {from_num} to {normalized}"
+        err_detail = _extract_gateway_error(resp)
+        return False, "", f"Voice gateway rejected ({err_detail}) · Browser TTS/STT active"
+    except Exception:
+        return False, "", "Voice telephony gateway connection error"
 
 
 def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool, str]:
@@ -45,22 +189,24 @@ def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool,
 def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
     sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
     token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-    from_num = os.getenv("TWILIO_FROM_NUMBER", "").strip()
+    from_num = normalize_phone_e164(os.getenv("TWILIO_FROM_NUMBER", "").strip())
 
     if not sid or not token or not from_num:
         return False, "SMS dispatch gateway not configured"
 
+    normalized = normalize_phone_e164(to_phone)
     url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
     try:
         resp = httpx.post(
             url,
-            data={"To": to_phone, "From": from_num, "Body": body},
+            data={"To": normalized, "From": from_num, "Body": body},
             auth=(sid, token),
             timeout=12.0,
         )
         if 200 <= resp.status_code < 300:
-            return True, "Delivered via SMS Gateway"
-        return False, f"SMS gateway status {resp.status_code}"
+            return True, f"Delivered via SMS Gateway ({from_num} -> {normalized})"
+        err_detail = _extract_gateway_error(resp)
+        return False, f"SMS gateway rejected ({err_detail})"
     except Exception:
         return False, "SMS dispatch delivery error"
 
