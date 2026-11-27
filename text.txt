@@ -15,3 +15,14 @@ ece00c13929e75
 
 AC9d29c2284d4651f
 2d4309b93638546f9
+
+
+AZURE_TENANT_ID=ecc963bc-84a3-4604-b8f3-c6c0559e434e
+# [REQUIRED for notifications] Azure AD application (client) ID
+AZURE_CLIENT_ID=3060ded0-cc97-4023-a966-1194ff2f46ed
+# [REQUIRED for notifications] Azure AD client secret (the secret VALUE, not the secret ID)
+AZURE_CLIENT_SECRET=
+
+JXB8Q~szVbpNg
+.yr2ug.UkR3cVwdM01h4mnE4dyh
+ 
