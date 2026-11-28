@@ -9,7 +9,7 @@ import {
   Radio,
   Wrench,
 } from 'lucide-react';
-import { HexawareBrandMark } from './HexawareBrandMark';
+import { APP_TAGLINE, BackOnTrackLogo } from './BackOnTrackLogo';
 import type { FeedEvent, WorkflowStage } from '../types/operations';
 
 interface SidebarProps {
@@ -57,18 +57,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onBackToLanding,
 }) => {
   return (
-    <aside className="w-64 shrink-0 border-r border-[#535983]/50 bg-[#040D43]/95 backdrop-blur-2xl flex flex-col justify-between min-h-screen">
+    <aside className="w-64 shrink-0 border-r border-[#B9C9E2]/50 bg-[#F7FAFF]/95 backdrop-blur-2xl flex flex-col justify-between min-h-screen">
       <div>
         {/* Brand Header */}
-        <div className="h-14 px-5 flex items-center justify-between border-b border-[#535983]/50">
-          <HexawareBrandMark tone="white" compact />
-          <span className="text-[11px] font-medium text-[#8088A7] whitespace-nowrap">
-            Dispatch
+        <div className="px-5 py-3 flex flex-col gap-1.5 border-b border-[#B9C9E2]/50">
+          <BackOnTrackLogo size="sm" />
+          <span className="text-[10.5px] font-medium text-slate-500 leading-snug">
+            {APP_TAGLINE}
           </span>
         </div>
 
         {/* Workflow Steps */}
-        <div className="px-3 py-5 border-b border-[#535983]/45">
+        <div className="px-3 py-5 border-b border-[#B9C9E2]/45">
           <div className="px-2 mb-2 text-xs font-medium text-slate-400">
             Recovery Workflow
           </div>
@@ -86,7 +86,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-all whitespace-nowrap ${
                     isActive
                       ? 'gloss-primary text-white'
-                      : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                      : 'text-slate-300 hover:bg-slate-50/[0.06] hover:text-slate-50'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
@@ -100,7 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span
                     className={`font-mono text-xs tabular-nums ${
                       isActive
-                        ? 'text-sky-100'
+                        ? 'text-white/80'
                         : isApprovalLocked
                         ? 'text-slate-600'
                         : 'text-slate-400'
@@ -115,7 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Autonomous Station & Field Agents */}
-        <div className="px-3 py-4 border-b border-[#535983]/45">
+        <div className="px-3 py-4 border-b border-[#B9C9E2]/45">
           <div className="px-2 mb-2 text-xs font-medium text-slate-400">
             Autonomous Agents
           </div>
@@ -131,7 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-sm font-medium transition-all whitespace-nowrap ${
                     isActive
                       ? 'gloss-primary text-white'
-                      : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                      : 'text-slate-300 hover:bg-slate-50/[0.06] hover:text-slate-50'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
@@ -144,7 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </span>
                   <span
                     className={`font-mono text-xs tabular-nums ${
-                      isActive ? 'text-sky-100' : 'text-slate-400'
+                      isActive ? 'text-white/80' : 'text-slate-400'
                     }`}
                   >
                     {desk.step}
@@ -179,8 +179,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => onSelectEvent(evt.id)}
                   className={`w-full text-left px-2.5 py-2 rounded-md transition-all ${
                     selected
-                      ? 'tile-3d border-sky-400/50 bg-sky-500/15 text-white'
-                      : 'border border-transparent hover:bg-white/[0.04] text-slate-300'
+                      ? 'tile-3d border-sky-400/50 bg-sky-500/15 text-slate-50'
+                      : 'border border-transparent hover:bg-slate-50/[0.04] text-slate-300'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -207,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Operations Link & Return */}
-      <div className="p-4 border-t border-[#535983]/45 space-y-3">
+      <div className="p-4 border-t border-[#B9C9E2]/45 space-y-3">
         <div className="text-[11px] text-slate-400 flex items-center justify-between">
           <span>Operations Feed</span>
           <span

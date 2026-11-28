@@ -86,7 +86,7 @@ def compose_outbound_call_prompt(
         )
     joined = " ".join(alt_parts)
     return (
-        f"Hello {passenger_name}, this is Meridian Dispatch calling regarding your reservation {pnr} "
+        f"Hello {passenger_name}, this is BackOnTrack calling regarding your reservation {pnr} "
         f"affected by {event_title}. Your notification has been sent, and here are your available rebooking alternatives. "
         f"{joined} Please speak the option number or service you would like to confirm."
     )
@@ -165,7 +165,7 @@ def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool,
     port = int(os.getenv("SMTP_PORT", "587"))
     user = os.getenv("SMTP_USER", "").strip()
     password = os.getenv("SMTP_PASSWORD", "").strip()
-    sender = os.getenv("SMTP_FROM", user or "dispatch@meridian-ops.local").strip()
+    sender = os.getenv("SMTP_FROM", user or "alerts@backontrack.local").strip()
 
     if not host or not user or not password:
         return False, "Email dispatch gateway not configured"
@@ -261,11 +261,11 @@ def compose_and_dispatch_once(
     if llm_msg:
         message_preview = llm_msg
     elif segment == "Rebooked":
-        message_preview = f"[Meridian] {passenger['serviceCode']} ({passenger['pnr']}): {option['label']} active — {passenger['recommendedAction']}."
+        message_preview = f"[BackOnTrack] {passenger['serviceCode']} ({passenger['pnr']}): {option['label']} active — {passenger['recommendedAction']}."
     elif segment == "Connection Held":
-        message_preview = f"[Meridian] Priority ({passenger['pnr']}): Onward connection protected under {option['label']}. Proceed to updated gate/track."
+        message_preview = f"[BackOnTrack] Priority ({passenger['pnr']}): Onward connection protected under {option['label']}. Proceed to updated gate/track."
     else:
-        message_preview = f"[Meridian] Schedule update ({passenger['pnr']}): {passenger['serviceCode']} adjusted (~+{option['tradeOffs']['avgDelayMin']}m). {passenger['recommendedAction']}."
+        message_preview = f"[BackOnTrack] Schedule update ({passenger['pnr']}): {passenger['serviceCode']} adjusted (~+{option['tradeOffs']['avgDelayMin']}m). {passenger['recommendedAction']}."
 
     is_real_user = bool(passenger.get("isRealUser"))
     channel = passenger["preferredChannel"]
@@ -313,7 +313,7 @@ def compose_and_dispatch_once(
     if channel == "Email" and _is_valid_email(contact):
         sent_ok, detail = _send_real_smtp_email(
             to_email=contact,
-            subject=f"Meridian Dispatch Alert · {passenger['serviceCode']} ({passenger['pnr']})",
+            subject=f"BackOnTrack Alert · {passenger['serviceCode']} ({passenger['pnr']})",
             body=message_preview,
         )
     elif channel == "SMS" and _is_valid_phone(contact):

@@ -1,4 +1,6 @@
-# Meridian Dispatch
+# BackOnTrack
+
+_Disruption happens. We keep you moving._
 
 Separated full-stack air and rail disruption recovery platform powered by **LangGraph multi-agent orchestration**, **FastAPI WebSockets**, **Azure AI Foundry (`gpt-4.1`)**, **SQLite**, and a **React + Vite** console.
 

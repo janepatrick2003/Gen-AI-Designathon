@@ -254,7 +254,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   if (!selectedOption) {
     return (
       <HoloCard3D intensity="normal" className="p-12 text-center max-w-xl mx-auto mt-8">
-        <h2 className="text-lg font-semibold text-white">
+        <h2 className="text-lg font-semibold text-slate-50">
           No Recovery Plan Selected Yet
         </h2>
         <p className="mt-2 text-sm text-slate-400">
@@ -308,7 +308,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
             04. Controller Approval & Real Traveler Notifications
           </h1>
           <p className="mt-1 text-sm text-slate-400 max-w-2xl">
@@ -335,12 +335,12 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
             onSubmit={handleConfirmApproval}
             className="space-y-6"
           >
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-5 border-b border-white/10">
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-5 border-b border-slate-50/10">
               <div>
                 <div className="text-xs text-slate-400">
                   Pending Controller Sign-Off · {selectedOption.label} ({selectedOption.strategyType})
                 </div>
-                <h2 className="mt-1 text-lg font-semibold text-white">
+                <h2 className="mt-1 text-lg font-semibold text-slate-50">
                   {selectedOption.title}
                 </h2>
                 <p className="mt-1 text-sm text-slate-300 max-w-3xl">
@@ -357,13 +357,13 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </div>
                 <div className="tile-3d rounded-lg px-3 py-2">
                   <div className="text-slate-400">Est. Cost</div>
-                  <div className="mt-0.5 text-base font-mono font-semibold text-white tabular-nums">
+                  <div className="mt-0.5 text-base font-mono font-semibold text-slate-50 tabular-nums">
                     ${selectedOption.tradeOffs.netCostUsd.toLocaleString()}
                   </div>
                 </div>
                 <div className="tile-3d rounded-lg px-3 py-2">
                   <div className="text-slate-400">Avg Delay</div>
-                  <div className="mt-0.5 text-base font-mono font-semibold text-white tabular-nums">
+                  <div className="mt-0.5 text-base font-mono font-semibold text-slate-50 tabular-nums">
                     +{selectedOption.tradeOffs.avgDelayMin}m
                   </div>
                 </div>
@@ -373,7 +373,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: Required Pre-Dispatch Checklist */}
             <div className="lg:col-span-6 space-y-3">
-              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-slate-50 flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-sky-400" />
                 <span>Pre-Dispatch Operational Checklist</span>
               </h3>
@@ -387,7 +387,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                     type="checkbox"
                     checked={slotCleared}
                     onChange={(e) => setSlotCleared(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-black/40 text-sky-500 focus:ring-sky-400"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-50/25 bg-white/40 text-sky-500 focus:ring-sky-400"
                   />
                   <div className="text-xs">
                     <div className="font-medium text-slate-100">
@@ -404,7 +404,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                     type="checkbox"
                     checked={crewVerified}
                     onChange={(e) => setCrewVerified(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-black/40 text-sky-500 focus:ring-sky-400"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-50/25 bg-white/40 text-sky-500 focus:ring-sky-400"
                   />
                   <div className="text-xs">
                     <div className="font-medium text-slate-100">
@@ -421,7 +421,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                     type="checkbox"
                     checked={stationReady}
                     onChange={(e) => setStationReady(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-white/25 bg-black/40 text-sky-500 focus:ring-sky-400"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-50/25 bg-white/40 text-sky-500 focus:ring-sky-400"
                   />
                   <div className="text-xs">
                     <div className="font-medium text-slate-100">
@@ -450,7 +450,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   value={controllerName}
                   onChange={(e) => setControllerName(e.target.value)}
                   required
-                  className="w-full px-3 py-2 text-sm bg-black/35 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full px-3 py-2 text-sm bg-white/35 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 />
               </div>
 
@@ -466,7 +466,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   rows={3}
                   value={dispatchNote}
                   onChange={(e) => setDispatchNote(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-black/35 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full px-3 py-2 text-sm bg-white/35 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 />
               </div>
 
@@ -498,12 +498,12 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-sm font-semibold text-white">
+                  <div className="text-sm font-semibold text-slate-50">
                     Recovery Plan Approved & Recorded — {approvalRecord.optionTitle}
                   </div>
                   <div className="mt-1 text-xs text-slate-300">
                     Authorized by{' '}
-                    <span className="font-medium text-white">{approvalRecord.approvedBy}</span> at{' '}
+                    <span className="font-medium text-slate-50">{approvalRecord.approvedBy}</span> at{' '}
                     <span className="font-mono tabular-nums text-sky-300">{approvalRecord.approvedAt}</span>
                     {approvalRecord.dispatchNote ? ` · "${approvalRecord.dispatchNote}"` : ''}
                   </div>
@@ -525,7 +525,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </div>
                 <div className="tile-3d rounded-lg px-3 py-2">
                   <div className="text-slate-400">Total Records</div>
-                  <div className="font-mono font-semibold text-white tabular-nums">
+                  <div className="font-mono font-semibold text-slate-50 tabular-nums">
                     {notifications.length}
                   </div>
                 </div>
@@ -535,13 +535,13 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
           {/* Traveler Notifications Console */}
           <HoloCard3D intensity="subtle" className="overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="px-4 py-3 border-b border-slate-50/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-3 flex-wrap">
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-semibold text-slate-50">
                   Traveler Notification Delivery Log
                 </h2>
 
-                <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
+                <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md">
                   {(['all', 'SMS', 'Push', 'Email'] as const).map((ch) => (
                     <button
                       key={ch}
@@ -549,8 +549,8 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                       onClick={() => setChannelFilter(ch)}
                       className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                         channelFilter === ch
-                          ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-slate-50/15 text-slate-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                          : 'text-slate-400 hover:text-slate-50'
                       }`}
                     >
                       {ch === 'all' ? 'All Channels' : ch}
@@ -566,7 +566,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search PNR, traveler, or contact..."
-                  className="w-full pl-9 pr-3 py-1.5 text-sm bg-black/35 border border-white/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full pl-9 pr-3 py-1.5 text-sm bg-white/35 border border-slate-50/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 />
               </div>
             </div>
@@ -574,7 +574,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+                  <tr className="border-b border-slate-50/10 bg-white/25 text-xs font-medium text-slate-400">
                     <th className="py-2.5 px-4 whitespace-nowrap">PNR & Traveler</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Channel & Contact</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Segment</th>
@@ -583,11 +583,11 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                     <th className="py-2.5 px-4 text-right whitespace-nowrap">Send-Once Guard</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
+                <tbody className="divide-y divide-slate-50/[0.06] text-sm">
                   {filteredNotifications.map((item) => {
                     const lockedOnce = Boolean(item.isRealUser && item.sentOnce);
                     return (
-                      <tr key={item.id} className="hover:bg-white/[0.04] transition-colors">
+                      <tr key={item.id} className="hover:bg-slate-50/[0.04] transition-colors">
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="font-medium text-xs text-slate-100">
                             {item.passengerName}
@@ -664,9 +664,9 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
           {/* Post-Notification Outbound Recovery Call (TTS Alternatives + STT Rebooking) */}
           <HoloCard3D intensity="subtle" className="p-5 space-y-5">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-50/10">
               <div>
-                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-50">
                   <PhoneCall className="w-4 h-4 text-sky-400" />
                   <span>Post-Notification Recovery Voice Call (TTS & Speech-to-Text)</span>
                 </div>
@@ -698,7 +698,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   id="call-pax-select"
                   value={callPnr}
                   onChange={(e) => handleSelectCallPassenger(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full px-3 py-2 text-xs font-medium bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 >
                   {event.impactedPassengers.map((p) => (
                     <option key={p.id} value={p.pnr} className="bg-slate-900">
@@ -719,7 +719,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   id="call-country-code"
                   value={callCountryCode}
                   onChange={(e) => setCallCountryCode(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full px-3 py-2 text-xs font-medium bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 >
                   <option value="+1" className="bg-slate-900">+1 (US/CA)</option>
                   <option value="+91" className="bg-slate-900">+91 (IN)</option>
@@ -740,7 +740,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   value={callPhone}
                   onChange={(e) => setCallPhone(e.target.value)}
                   placeholder="8300040320"
-                  className="w-full px-3 py-2 text-xs font-mono bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white/40 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 />
               </div>
 
@@ -755,7 +755,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   id="call-lang-select"
                   value={callLanguage}
                   onChange={(e) => setCallLanguage(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  className="w-full px-3 py-2 text-xs font-medium bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 >
                   {CALL_LOCALES.map((loc) => (
                     <option key={loc.code} value={loc.code} className="bg-slate-900">
@@ -792,10 +792,10 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
             {/* Active Outbound Call Session (TTS Spoken Alternatives + STT Rebooking) */}
             {latestCall && (
               <div className="tile-3d rounded-xl p-4 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-50/10 text-xs">
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="font-mono font-semibold text-sky-300">{latestCall.id}</span>
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-slate-50">
                       {latestCall.passengerName} ({latestCall.pnr})
                     </span>
                     <span className="font-mono text-slate-300">{latestCall.phoneNumber}</span>
@@ -829,7 +829,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </div>
 
                 {/* Spoken TTS Script */}
-                <div className="p-3 rounded-lg bg-black/35 border border-white/10 text-xs space-y-1">
+                <div className="p-3 rounded-lg bg-white/35 border border-slate-50/10 text-xs space-y-1">
                   <div className="text-sky-300 font-medium">Spoken Outbound Prompt (TTS)</div>
                   <div className="text-slate-200 leading-relaxed">{latestCall.spokenPrompt}</div>
                 </div>
@@ -849,7 +849,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                           <span className="font-mono font-semibold text-sky-300">{alt.label}</span>
                           <span className="text-slate-400">{alt.delayLabel}</span>
                         </div>
-                        <div className="font-medium text-white leading-snug">{alt.title}</div>
+                        <div className="font-medium text-slate-50 leading-snug">{alt.title}</div>
                         <div className="font-mono text-emerald-400">{alt.serviceCode}</div>
                       </div>
                     );
@@ -858,7 +858,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
                 {/* STT Capture & Confirm Rebooking */}
                 {latestCall.callStatus !== 'Rebooked' ? (
-                  <div className="pt-2 border-t border-white/10 space-y-3">
+                  <div className="pt-2 border-t border-slate-50/10 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-medium text-slate-200">
                         Passenger Spoken Response (Speech-to-Text)
@@ -893,7 +893,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                         value={passengerSpeech}
                         onChange={(e) => setPassengerSpeech(e.target.value)}
                         placeholder='Speak into mic or enter passenger reply (e.g. "Rebook me on Alternative 1")'
-                        className="flex-1 px-3 py-2 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                        className="flex-1 px-3 py-2 text-xs bg-white/40 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
                       />
                       <button
                         type="button"

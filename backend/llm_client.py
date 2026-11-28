@@ -10,6 +10,7 @@ from azure.identity import (
     DefaultAzureCredential,
     EnvironmentCredential,
     ManagedIdentityCredential,
+    get_bearer_token_provider,
 )
 from azure.ai.projects import AIProjectClient
 from langchain_openai import ChatOpenAI
@@ -55,9 +56,34 @@ def build_azure_credential() -> TokenCredential:
         )
 
 
+_direct_client: Any = None
+
+
+def _is_openai_v1_endpoint(endpoint: str) -> bool:
+    return "/openai/v1" in endpoint.rstrip("/")
+
+
 def get_openai_client() -> Any:
-    """Return the authenticated OpenAI-compatible client for the FinBot project."""
-    global _project_client
+    """Return the authenticated OpenAI-compatible client.
+
+    Supports two endpoint styles:
+    - Azure AI Foundry project URL (…/api/projects/<name>) via AIProjectClient.
+    - Azure OpenAI v1 URL (…/openai/v1) via the OpenAI SDK, authenticated with
+      AZURE_OPENAI_API_KEY when set, otherwise an Entra ID bearer token.
+    """
+    global _project_client, _direct_client
+    if _is_openai_v1_endpoint(PROJECT_ENDPOINT):
+        if _direct_client is None:
+            from openai import OpenAI
+
+            api_key = os.getenv("AZURE_OPENAI_API_KEY", "").strip()
+            if not api_key:
+                api_key = get_bearer_token_provider(
+                    build_azure_credential(), "https://cognitiveservices.azure.com/.default"
+                )
+            _direct_client = OpenAI(base_url=PROJECT_ENDPOINT.rstrip("/"), api_key=api_key)
+        return _direct_client
+
     if _project_client is None:
         credential = cast(TokenCredential, build_azure_credential())
         try:

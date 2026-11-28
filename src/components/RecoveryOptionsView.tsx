@@ -25,7 +25,7 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
             03. Recovery Options & Trade-Off Evaluation
           </h1>
           <p className="mt-1 text-sm text-slate-400 max-w-2xl">
@@ -47,8 +47,8 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
 
       {/* Trade-Off Comparison Table */}
       <HoloCard3D intensity="subtle" className="overflow-hidden">
-        <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">
+        <div className="px-5 py-3 border-b border-slate-50/10 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-50">
             Side-by-Side Trade-Off Matrix ({event.recoveryOptions.length} Plans)
           </h2>
           <span className="text-xs text-slate-400">
@@ -59,7 +59,7 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+              <tr className="border-b border-slate-50/10 bg-white/25 text-xs font-medium text-slate-400">
                 <th className="py-2.5 px-4 whitespace-nowrap">Plan</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Strategy</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Confidence</th>
@@ -70,7 +70,7 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
                 <th className="py-2.5 px-4 whitespace-nowrap">Cascade Risk</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06] text-sm">
+            <tbody className="divide-y divide-slate-50/[0.06] text-sm">
               {event.recoveryOptions.map((opt) => {
                 const isSelected = opt.id === selectedOptionId;
                 return (
@@ -78,11 +78,11 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
                     key={opt.id}
                     onClick={() => onSelectOption(opt.id)}
                     className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-sky-500/15' : 'hover:bg-white/[0.04]'
+                      isSelected ? 'bg-sky-500/15' : 'hover:bg-slate-50/[0.04]'
                     }`}
                   >
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="font-semibold text-xs text-white">
+                      <span className="font-semibold text-xs text-slate-50">
                         {opt.label}
                       </span>
                       {opt.recommended && (
@@ -94,7 +94,7 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
                     <td className="py-3 px-3 text-xs text-slate-300 whitespace-nowrap">
                       {opt.strategyType}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-xs font-semibold text-white tabular-nums whitespace-nowrap">
+                    <td className="py-3 px-3 text-right font-mono text-xs font-semibold text-slate-50 tabular-nums whitespace-nowrap">
                       {opt.confidence.overall}%
                     </td>
                     <td className="py-3 px-3 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
@@ -162,7 +162,7 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="font-semibold text-white">{option.label}</span>
+            <span className="font-semibold text-slate-50">{option.label}</span>
             <span aria-hidden="true">·</span>
             <span>{option.strategyType}</span>
             {option.recommended && (
@@ -174,7 +174,7 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
               </>
             )}
           </div>
-          <h3 className="text-lg font-semibold text-white leading-snug">
+          <h3 className="text-lg font-semibold text-slate-50 leading-snug">
             {option.title}
           </h3>
           <p className="text-sm text-slate-300 max-w-3xl leading-relaxed">
@@ -212,10 +212,10 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
       </div>
 
       {/* Confidence Factors & Quantitative Trade-Offs */}
-      <div className="mt-5 pt-5 border-t border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="mt-5 pt-5 border-t border-slate-50/10 grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Confidence Breakdown */}
         <div className="lg:col-span-4 space-y-3">
-          <div className="text-xs font-semibold text-white">
+          <div className="text-xs font-semibold text-slate-50">
             Confidence Breakdown
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
@@ -230,7 +230,7 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
 
         {/* Pros & Cons Trade-Offs */}
         <div className="lg:col-span-4 space-y-3">
-          <div className="text-xs font-semibold text-white">
+          <div className="text-xs font-semibold text-slate-50">
             Operational Trade-Offs
           </div>
           <div>
@@ -263,7 +263,7 @@ const RecoveryOptionCard: React.FC<RecoveryOptionCardProps> = ({
 
         {/* Execution Steps */}
         <div className="lg:col-span-4 space-y-3">
-          <div className="text-xs font-semibold text-white">
+          <div className="text-xs font-semibold text-slate-50">
             Dispatch Execution Steps
           </div>
           <ol className="space-y-1.5 text-xs text-slate-300">
@@ -288,7 +288,7 @@ const ScoreBar: React.FC<{ label: string; value: number }> = ({ label, value }) 
       <span className="text-slate-400">{label}</span>
       <span className="font-mono font-medium text-slate-100 tabular-nums">{value}%</span>
     </div>
-    <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+    <div className="h-1.5 w-full bg-slate-50/10 rounded-full overflow-hidden">
       <div
         className="h-full bg-gradient-to-r from-sky-400 to-blue-500 rounded-full"
         style={{ width: `${value}%` }}

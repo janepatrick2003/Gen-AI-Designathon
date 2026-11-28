@@ -172,7 +172,7 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
           05. Multilingual Voice Rebooking Agent (Kiosk & Phone)
         </h1>
         <p className="mt-1 text-sm text-slate-400 max-w-2xl">
@@ -184,13 +184,13 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
         <div className="lg:col-span-6">
           <HoloCard3D intensity="subtle" className="p-5">
             <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
-            <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-50/10">
+            <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md">
               <button
                 type="button"
                 onClick={() => setChannel('Kiosk')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  channel === 'Kiosk' ? 'gloss-primary text-white' : 'text-slate-300 hover:text-white'
+                  channel === 'Kiosk' ? 'gloss-primary text-white' : 'text-slate-300 hover:text-slate-50'
                 }`}
               >
                 <Tablet className="w-3.5 h-3.5" />
@@ -200,7 +200,7 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
                 type="button"
                 onClick={() => setChannel('Phone')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  channel === 'Phone' ? 'gloss-primary text-white' : 'text-slate-300 hover:text-white'
+                  channel === 'Phone' ? 'gloss-primary text-white' : 'text-slate-300 hover:text-slate-50'
                 }`}
               >
                 <Phone className="w-3.5 h-3.5" />
@@ -235,7 +235,7 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
                 id="voice-lang"
                 value={language}
                 onChange={(e) => handleLanguageChange(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="w-full px-3 py-2 text-xs font-medium bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 {LOCALE_OPTIONS.map((loc) => (
                   <option key={loc.code} value={loc.code} className="bg-slate-900">
@@ -256,7 +256,7 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
                 id="voice-pnr"
                 value={selectedPnr}
                 onChange={(e) => setSelectedPnr(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="w-full px-3 py-2 text-xs font-medium bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 {event.impactedPassengers.map((p) => (
                   <option key={p.id} value={p.pnr} className="bg-slate-900">
@@ -295,12 +295,12 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
               value={transcript}
               onChange={(e) => setTranscript(e.target.value)}
               placeholder="Speak into microphone or enter traveler request in any language..."
-              className="w-full px-3 py-2 text-sm bg-black/35 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              className="w-full px-3 py-2 text-sm bg-white/35 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
             />
             {micStatus && <div className="text-xs text-sky-300">{micStatus}</div>}
           </div>
 
-          <div className="pt-2 flex items-center justify-between gap-4 border-t border-white/10">
+          <div className="pt-2 flex items-center justify-between gap-4 border-t border-slate-50/10">
             <span className="text-xs text-slate-400">
               Updates traveler protection manifest automatically
             </span>
@@ -320,8 +320,8 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
         {/* Persisted Voice Rebooking Sessions */}
         <div className="lg:col-span-6">
           <HoloCard3D intensity="subtle" className="overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">
+          <div className="px-5 py-3.5 border-b border-slate-50/10 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-50">
               Multilingual Rebooking Log ({sessions.length})
             </h2>
             <span className="text-xs text-slate-400">Event {event.id}</span>
@@ -332,9 +332,9 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
               No voice rebooking turns recorded yet for {event.id}. Speak or submit a request to trigger the voice rebooking agent.
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.07] max-h-[430px] overflow-y-auto">
+            <div className="divide-y divide-slate-50/[0.07] max-h-[430px] overflow-y-auto">
               {sessions.map((s) => (
-                <div key={s.id} className="p-4 space-y-3 hover:bg-white/[0.02]">
+                <div key={s.id} className="p-4 space-y-3 hover:bg-slate-50/[0.02]">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono font-semibold text-sky-300">{s.id}</span>

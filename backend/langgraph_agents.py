@@ -1274,7 +1274,7 @@ async def run_outbound_call_rebook_langgraph(
         confirmation_speech = (
             f"Confirmed, {vc['passengerName']}. Your booking {vc['pnr']} has been rebooked onto "
             f"{state['rebooked_service']} under {state['selected_alternative']}. "
-            f"Your updated boarding pass is active now. Thank you for traveling with Meridian Dispatch."
+            f"Your updated boarding pass is active now. Thank you for traveling with BackOnTrack."
         )
 
         prompt = (
