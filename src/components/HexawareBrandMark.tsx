@@ -9,7 +9,7 @@ interface HexawareBrandMarkProps {
 /**
  * Renders the official uploaded Hexaware wordmark logo (/assets/aistudio/image_d7ebfa78.png)
  * in its true Hexaware Blue (#3C2CDA) on a crisp white clear-space surface so it remains
- * high-contrast against Midnight (#040D43) headers, sidebars, and footers.
+ * high-contrast against Midnight (#F7FAFF) headers, sidebars, and footers.
  */
 export const HexawareBrandMark: React.FC<HexawareBrandMarkProps> = ({
   compact = false,
@@ -18,7 +18,7 @@ export const HexawareBrandMark: React.FC<HexawareBrandMarkProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center justify-center bg-white rounded-md select-none shrink-0 shadow-[0_4px_14px_rgba(4,13,67,0.45)] border border-[#CBD0E5]/80 ${
+      className={`inline-flex items-center justify-center bg-white rounded-md select-none shrink-0 shadow-[0_4px_12px_rgba(30,64,140,0.14)] border border-[#CBD0E5]/80 ${
         compact ? 'px-2.5 py-1.5 min-w-[98px]' : 'px-3 py-2 min-w-[116px]'
       }`}
     >

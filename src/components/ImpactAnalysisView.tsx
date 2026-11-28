@@ -132,7 +132,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
       {/* Page Title & Action */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
             02. Operational Impact Breakdown
           </h1>
           <p className="mt-1 text-sm text-slate-400 max-w-2xl">
@@ -155,7 +155,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <HoloCard3D intensity="normal" className="p-4 h-full">
           <div className="text-xs font-medium text-slate-400">Impacted Flights & Trains</div>
-          <div className="mt-1.5 text-2xl font-mono font-semibold text-white tabular-nums">
+          <div className="mt-1.5 text-2xl font-mono font-semibold text-slate-50 tabular-nums">
             {event.impactedServices.length}
           </div>
           <div className="mt-1 text-xs text-slate-400">
@@ -166,7 +166,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
 
         <HoloCard3D intensity="normal" className="p-4 h-full">
           <div className="text-xs font-medium text-slate-400">Total Travelers Affected</div>
-          <div className="mt-1.5 text-2xl font-mono font-semibold text-white tabular-nums">
+          <div className="mt-1.5 text-2xl font-mono font-semibold text-slate-50 tabular-nums">
             {totalPassengers.toLocaleString()}
           </div>
           <div className="mt-1 text-xs text-slate-400">
@@ -197,9 +197,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
 
       {/* Tabs + Filters */}
       <HoloCard3D intensity="subtle" className="overflow-hidden">
-        <div className="px-4 py-3 border-b border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-slate-50/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
+            <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md">
               {(
                 [
                   { id: 'services', label: `Services (${event.impactedServices.length})` },
@@ -213,8 +213,8 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                   onClick={() => setActiveTab(tab.id)}
                   className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                     activeTab === tab.id
-                      ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-slate-50/15 text-slate-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'text-slate-400 hover:text-slate-50'
                   }`}
                 >
                   {tab.label}
@@ -223,7 +223,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
             </div>
 
             {activeTab !== 'crew' && (
-              <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
+              <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md">
                 {(['all', 'Flight', 'Rail'] as const).map((m) => (
                   <button
                     key={m}
@@ -231,8 +231,8 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                     onClick={() => setModeFilter(m)}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                       modeFilter === m
-                        ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-slate-50/15 text-slate-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                        : 'text-slate-400 hover:text-slate-50'
                     }`}
                   >
                     {m === 'all' ? 'All Modes' : m === 'Flight' ? 'Flights' : 'Rail'}
@@ -260,7 +260,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search ${activeTab}...`}
-              className="w-full pl-9 pr-3 py-1.5 text-sm bg-black/35 border border-white/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              className="w-full pl-9 pr-3 py-1.5 text-sm bg-white/35 border border-slate-50/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
             />
           </div>
         </div>
@@ -269,10 +269,10 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
         {activeTab === 'passengers' && showAddForm && (
           <form
             onSubmit={handleSaveRealTraveler}
-            className="p-4 border-b border-white/10 bg-black/30 space-y-3"
+            className="p-4 border-b border-slate-50/10 bg-white/30 space-y-3"
           >
             <div className="flex items-center justify-between">
-              <div className="text-xs font-semibold text-white flex items-center gap-2">
+              <div className="text-xs font-semibold text-slate-50 flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-emerald-400" />
                 <span>
                   Add Real Traveler Contact (Receives Real Notification Once Upon Approval)
@@ -286,7 +286,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                 value={paxName}
                 onChange={(e) => setPaxName(e.target.value)}
                 placeholder="Full Name"
-                className="px-3 py-1.5 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="px-3 py-1.5 text-xs bg-white/40 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
               />
               <input
                 type="text"
@@ -294,12 +294,12 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                 value={paxPnr}
                 onChange={(e) => setPaxPnr(e.target.value)}
                 placeholder="PNR (e.g. X9K2LP)"
-                className="px-3 py-1.5 text-xs font-mono bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="px-3 py-1.5 text-xs font-mono bg-white/40 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
               />
               <select
                 value={paxServiceCode}
                 onChange={(e) => setPaxServiceCode(e.target.value)}
-                className="px-3 py-1.5 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="px-3 py-1.5 text-xs bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 {event.impactedServices.map((s) => (
                   <option key={s.id} value={s.code} className="bg-slate-900">
@@ -310,7 +310,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
               <select
                 value={paxChannel}
                 onChange={(e) => setPaxChannel(e.target.value as 'Email' | 'SMS' | 'Push')}
-                className="px-3 py-1.5 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="px-3 py-1.5 text-xs bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <option value="Email" className="bg-slate-900">Email Notification</option>
                 <option value="SMS" className="bg-slate-900">SMS Alert</option>
@@ -328,7 +328,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                     ? '+15551234567'
                     : 'device-token-id'
                 }
-                className="px-3 py-1.5 text-xs bg-black/40 border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                className="px-3 py-1.5 text-xs bg-white/40 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
               />
               <button
                 type="submit"
@@ -349,7 +349,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+                  <tr className="border-b border-slate-50/10 bg-white/25 text-xs font-medium text-slate-400">
                     <th className="py-2.5 px-4 whitespace-nowrap">Service</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Mode</th>
                     <th className="py-2.5 px-3">Route & Assigned Asset</th>
@@ -361,9 +361,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                     <th className="py-2.5 px-4 whitespace-nowrap">Crew Window</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
+                <tbody className="divide-y divide-slate-50/[0.06] text-sm">
                   {filteredServices.map((srv) => (
-                    <tr key={srv.id} className="hover:bg-white/[0.04] transition-colors">
+                    <tr key={srv.id} className="hover:bg-slate-50/[0.04] transition-colors">
                       <td className="py-2.5 px-4 font-mono text-xs font-semibold text-sky-300 whitespace-nowrap">
                         {srv.code}
                       </td>
@@ -435,7 +435,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+                  <tr className="border-b border-slate-50/10 bg-white/25 text-xs font-medium text-slate-400">
                     <th className="py-2.5 px-4 whitespace-nowrap">PNR</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Traveler & Record Type</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Service</th>
@@ -444,9 +444,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                     <th className="py-2.5 px-4">Recommended Protection</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
+                <tbody className="divide-y divide-slate-50/[0.06] text-sm">
                   {filteredPassengers.map((pax) => (
-                    <tr key={pax.id} className="hover:bg-white/[0.04] transition-colors">
+                    <tr key={pax.id} className="hover:bg-slate-50/[0.04] transition-colors">
                       <td className="py-2.5 px-4 font-mono text-xs font-semibold text-sky-300 whitespace-nowrap">
                         {pax.pnr}
                       </td>
@@ -497,7 +497,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+                  <tr className="border-b border-slate-50/10 bg-white/25 text-xs font-medium text-slate-400">
                     <th className="py-2.5 px-4 whitespace-nowrap">Crew ID</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Name & Role</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">Assigned Service</th>
@@ -507,9 +507,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                     <th className="py-2.5 px-4 whitespace-nowrap">Reserve / Standby</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
+                <tbody className="divide-y divide-slate-50/[0.06] text-sm">
                   {filteredCrew.map((crew) => (
-                    <tr key={crew.id} className="hover:bg-white/[0.04] transition-colors">
+                    <tr key={crew.id} className="hover:bg-slate-50/[0.04] transition-colors">
                       <td className="py-2.5 px-4 font-mono text-xs font-semibold text-sky-300 whitespace-nowrap">
                         {crew.employeeId}
                       </td>
@@ -565,7 +565,7 @@ const EmptyTableState: React.FC<{ onReset: () => void; label: string }> = ({
     <button
       type="button"
       onClick={onReset}
-      className="mt-3 px-4 py-2 text-xs font-medium gloss-secondary text-white rounded-md"
+      className="mt-3 px-4 py-2 text-xs font-medium gloss-secondary text-slate-50 rounded-md"
     >
       Clear Search & Filters
     </button>

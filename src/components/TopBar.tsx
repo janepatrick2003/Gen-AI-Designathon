@@ -23,21 +23,21 @@ export const TopBar: React.FC<TopBarProps> = ({
   isApproved,
 }) => {
   return (
-    <header className="h-14 px-6 bg-[#040D43]/85 backdrop-blur-xl border-b border-[#535983]/50 flex items-center justify-between gap-8 shrink-0">
+    <header className="h-14 px-6 bg-[#F7FAFF]/85 backdrop-blur-xl border-b border-[#B9C9E2]/50 flex items-center justify-between gap-8 shrink-0">
       <div className="flex items-center gap-2 text-sm min-w-0 truncate">
-        <span className="text-[#8088A7] whitespace-nowrap shrink-0">Hexaware Dispatch</span>
-        <span className="text-[#535983] shrink-0">/</span>
-        <span className="text-[#F8F8F9] font-medium whitespace-nowrap shrink-0">
+        <span className="text-slate-500 whitespace-nowrap shrink-0">BackOnTrack</span>
+        <span className="text-slate-500 shrink-0">/</span>
+        <span className="text-slate-50 font-medium whitespace-nowrap shrink-0">
           {STAGE_LABELS[activeStage]}
         </span>
         {selectedEvent && (
           <>
-            <span className="text-[#535983] shrink-0">/</span>
-            <span className="font-mono text-xs font-medium text-[#14CBDE] whitespace-nowrap shrink-0">
+            <span className="text-slate-500 shrink-0">/</span>
+            <span className="font-mono text-xs font-medium text-[#0A8FAA] whitespace-nowrap shrink-0">
               {selectedEvent.id}
             </span>
-            <span className="text-[#535983] hidden sm:inline shrink-0">·</span>
-            <span className="text-[#C2C8DF] truncate hidden sm:inline">
+            <span className="text-slate-500 hidden sm:inline shrink-0">·</span>
+            <span className="text-slate-300 truncate hidden sm:inline">
               {selectedEvent.location}
             </span>
           </>

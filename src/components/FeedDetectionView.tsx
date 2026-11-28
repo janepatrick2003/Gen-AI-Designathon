@@ -176,7 +176,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
           01. Telemetry Parameter Simulator & Disruption Feed
         </h1>
         <p className="mt-1 text-sm text-slate-400 max-w-2xl">
@@ -186,21 +186,21 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
 
       {/* Interactive Weather & Telemetry Parameter Simulator */}
       <HoloCard3D intensity="subtle" className="p-5 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-white/10">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-50/10">
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-50">
               <Sliders className="w-4 h-4 text-sky-400" />
               <span>Telemetry Parameter Simulator</span>
             </span>
 
-            <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md">
+            <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md">
               <button
                 type="button"
                 onClick={() => setSimMode('weather')}
                 className={`px-3 py-1 text-xs font-medium rounded transition-all whitespace-nowrap ${
                   simMode === 'weather'
                     ? 'gloss-primary text-white'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-slate-300 hover:text-slate-50'
                 }`}
               >
                 Weather Parameters
@@ -211,7 +211,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                 className={`px-3 py-1 text-xs font-medium rounded transition-all whitespace-nowrap ${
                   simMode === 'asset_health'
                     ? 'gloss-primary text-white'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-slate-300 hover:text-slate-50'
                 }`}
               >
                 Asset-Health Parameters
@@ -227,7 +227,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                   e.target.value as WeatherTelemetryParams['hubCode']
                 )
               }
-              className="px-3 py-1.5 text-xs font-medium bg-black/40 border border-white/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              className="px-3 py-1.5 text-xs font-medium bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
               {HUB_OPTIONS.map((hub) => (
                 <option key={hub.code} value={hub.code} className="bg-slate-900">
@@ -388,7 +388,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
         )}
 
         {/* Simulator Action Footer */}
-        <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="pt-4 border-t border-slate-50/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 text-xs">
             <Gauge className={`w-4 h-4 shrink-0 ${anyBreached ? 'text-rose-400' : 'text-emerald-400'}`} />
             <span className={anyBreached ? 'text-rose-300 font-medium' : 'text-emerald-300 font-medium'}>
@@ -416,7 +416,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
         </div>
 
         {simulationNotice && (
-          <div className="text-xs text-sky-300 border-t border-white/10 pt-3">
+          <div className="text-xs text-sky-300 border-t border-slate-50/10 pt-3">
             {simulationNotice}
           </div>
         )}
@@ -425,7 +425,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
       {/* Filter & Search Toolbar */}
       <HoloCard3D intensity="subtle" className="px-4 py-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex items-center p-1 bg-black/35 border border-white/10 rounded-md self-start">
+          <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md self-start">
             {(
               [
                 { id: 'all', label: 'All Feeds' },
@@ -439,8 +439,8 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                 onClick={() => setSourceFilter(tab.id)}
                 className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
                   sourceFilter === tab.id
-                    ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-slate-50/15 text-slate-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                    : 'text-slate-400 hover:text-slate-50'
                 }`}
               >
                 {tab.label}
@@ -455,7 +455,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter by ID, hub, or fault..."
-              className="w-full pl-9 pr-3 py-1.5 text-sm bg-black/35 border border-white/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              className="w-full pl-9 pr-3 py-1.5 text-sm bg-white/35 border border-slate-50/10 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
             />
           </div>
         </div>
@@ -465,8 +465,8 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7">
           <HoloCard3D intensity="subtle" className="overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">
+            <div className="px-5 py-3.5 border-b border-slate-50/10 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-50">
                 Disruption Feed ({filteredEvents.length})
               </h2>
               <span className="text-xs text-slate-400">
@@ -487,7 +487,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/10 bg-black/25 text-xs font-medium text-slate-400">
+                    <tr className="border-b border-slate-50/10 bg-white/25 text-xs font-medium text-slate-400">
                       <th className="py-2.5 px-4 whitespace-nowrap">Event ID</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Source</th>
                       <th className="py-2.5 px-3">Disruption & Corridor</th>
@@ -495,7 +495,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                       <th className="py-2.5 px-4 text-right whitespace-nowrap">Detected</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.06] text-sm">
+                  <tbody className="divide-y divide-slate-50/[0.06] text-sm">
                     {filteredEvents.map((evt) => {
                       const isSelected = selectedEvent?.id === evt.id;
                       const severityColor =
@@ -510,7 +510,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                           key={evt.id}
                           onClick={() => onSelectEvent(evt.id)}
                           className={`cursor-pointer transition-colors ${
-                            isSelected ? 'bg-sky-500/15' : 'hover:bg-white/[0.04]'
+                            isSelected ? 'bg-sky-500/15' : 'hover:bg-slate-50/[0.04]'
                           }`}
                         >
                           <td className="py-3 px-4 font-mono text-xs font-semibold text-sky-300 whitespace-nowrap tabular-nums">
@@ -565,7 +565,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                     </span>
                     <span className="truncate">{selectedEvent.sourceName}</span>
                   </div>
-                  <h2 className="mt-1.5 text-lg font-semibold text-white leading-snug">
+                  <h2 className="mt-1.5 text-lg font-semibold text-slate-50 leading-snug">
                     {selectedEvent.title}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
@@ -576,7 +576,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-white/10">
+                <div className="pt-4 border-t border-slate-50/10">
                   <h3 className="text-xs font-semibold text-slate-200 mb-3">
                     Recorded Parameter Thresholds
                   </h3>
@@ -607,20 +607,20 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/10">
+                <div className="pt-4 border-t border-slate-50/10">
                   <h3 className="text-xs font-semibold text-slate-200 mb-2.5">
                     Computed Operational Footprint
                   </h3>
                   <div className="grid grid-cols-3 gap-3 text-xs">
                     <div className="tile-3d rounded-lg p-3">
                       <div className="text-slate-400">Services</div>
-                      <div className="mt-0.5 text-lg font-mono font-semibold text-white tabular-nums">
+                      <div className="mt-0.5 text-lg font-mono font-semibold text-slate-50 tabular-nums">
                         {totalServices}
                       </div>
                     </div>
                     <div className="tile-3d rounded-lg p-3">
                       <div className="text-slate-400">Travelers</div>
-                      <div className="mt-0.5 text-lg font-mono font-semibold text-white tabular-nums">
+                      <div className="mt-0.5 text-lg font-mono font-semibold text-slate-50 tabular-nums">
                         {totalPax.toLocaleString()}
                       </div>
                     </div>
@@ -633,7 +633,7 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/10">
+                <div className="pt-4 border-t border-slate-50/10">
                   <button
                     type="button"
                     onClick={onProceedToImpact}

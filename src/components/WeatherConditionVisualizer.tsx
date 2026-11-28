@@ -32,7 +32,7 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
   let conditionKey = 'nominal';
   let conditionTitle = 'Clear Corridor Operations';
   let conditionDetail = `${params.hubCode} visibility and wind limits nominal`;
-  let tintClass = 'from-[#07125E]/85 via-[#040D43]/85 to-emerald-950/35';
+  let tintClass = 'from-[#EEF4FD]/85 via-[#F7FAFF]/85 to-emerald-950/35';
   let IconComponent = Sun;
   let iconColor = 'text-emerald-400';
 
@@ -41,58 +41,58 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
       conditionKey = 'microburst';
       conditionTitle = 'Severe Crosswind & Wind Shear';
       conditionDetail = `${params.crosswindKt} kt gusts · -${params.windShearKt} kt shear loss`;
-      tintClass = 'from-[#3A0A14]/85 via-[#07125E]/85 to-[#2B1F03]/55';
+      tintClass = 'from-[#FDECEC]/85 via-[#EEF4FD]/85 to-[#FFF4DC]/55';
       IconComponent = CloudLightning;
       iconColor = 'text-[#DA2D2C]';
     } else if (params.icingMm > 4 || (params.temperatureC <= 0 && params.icingMm > 2)) {
       conditionKey = 'icing';
       conditionTitle = 'Freezing Icing & Catenary Frost';
       conditionDetail = `${params.icingMm.toFixed(1)} mm accretion at ${params.temperatureC} °C`;
-      tintClass = 'from-[#07125E]/90 via-[#040D43]/85 to-[#3C2CDA]/45';
+      tintClass = 'from-[#EEF4FD]/90 via-[#F7FAFF]/85 to-[#3C2CDA]/45';
       IconComponent = Snowflake;
-      iconColor = 'text-[#14CBDE]';
+      iconColor = 'text-[#0A8FAA]';
     } else if (params.rvrFt < 2400) {
       conditionKey = 'fog';
       conditionTitle = 'Low-Visibility RVR Fog Bank';
       conditionDetail = `${params.rvrFt.toLocaleString()} ft visual range`;
-      tintClass = 'from-[#111D6E]/85 via-[#07125E]/90 to-[#2B1F03]/45';
+      tintClass = 'from-[#E2ECF9]/85 via-[#EEF4FD]/90 to-[#FFF4DC]/45';
       IconComponent = CloudFog;
-      iconColor = 'text-[#F4CB4E]';
+      iconColor = 'text-[#A86A00]';
     } else if (params.crosswindKt > 35 || params.windShearKt > 15) {
       conditionKey = 'gusts';
       conditionTitle = 'Elevated Crosswind Advisory';
       conditionDetail = `${params.crosswindKt} kt boundary gusts at ${params.hubCode}`;
-      tintClass = 'from-[#2B1F03]/70 via-[#07125E]/85 to-[#040D43]/85';
+      tintClass = 'from-[#FFF4DC]/70 via-[#EEF4FD]/85 to-[#F7FAFF]/85';
       IconComponent = Wind;
-      iconColor = 'text-[#EA9D00]';
+      iconColor = 'text-[#B86E00]';
     }
   } else {
     if (voltageFault) {
       conditionKey = 'voltage';
       conditionTitle = 'Catenary Traction Voltage Drop';
       conditionDetail = `${params.catenaryVoltageKv.toFixed(1)} kV (21.0 kV minimum)`;
-      tintClass = 'from-[#3A0A14]/80 via-[#07125E]/85 to-[#3C2CDA]/45';
+      tintClass = 'from-[#FDECEC]/80 via-[#EEF4FD]/85 to-[#3C2CDA]/45';
       IconComponent = Zap;
-      iconColor = 'text-[#EA9D00]';
+      iconColor = 'text-[#B86E00]';
     } else if (bearingFault) {
       conditionKey = 'bearing';
       conditionTitle = 'Wayside Hot Axle Bearing Alert';
       conditionDetail = `${params.bearingTempC} °C thermal spike detected`;
-      tintClass = 'from-[#3A0A14]/85 via-[#07125E]/85 to-[#2B1F03]/55';
+      tintClass = 'from-[#FDECEC]/85 via-[#EEF4FD]/85 to-[#FFF4DC]/55';
       IconComponent = Flame;
       iconColor = 'text-[#DA2D2C]';
     } else if (hydraulicFault) {
       conditionKey = 'hydraulic';
       conditionTitle = 'Aircraft Hydraulic Pressure Decay';
       conditionDetail = `${params.hydraulicPsi.toLocaleString()} psi (2,800 psi min)`;
-      tintClass = 'from-[#2B1F03]/75 via-[#07125E]/85 to-[#040D43]/85';
+      tintClass = 'from-[#FFF4DC]/75 via-[#EEF4FD]/85 to-[#F7FAFF]/85';
       IconComponent = Zap;
-      iconColor = 'text-[#F4CB4E]';
+      iconColor = 'text-[#A86A00]';
     } else {
       conditionKey = 'asset_nominal';
       conditionTitle = 'Traction & Fleet Systems Nominal';
       conditionDetail = `${params.catenaryVoltageKv.toFixed(1)} kV · ${params.hydraulicPsi.toLocaleString()} psi`;
-      tintClass = 'from-[#07125E]/85 via-[#040D43]/85 to-emerald-950/35';
+      tintClass = 'from-[#EEF4FD]/85 via-[#F7FAFF]/85 to-emerald-950/35';
       IconComponent = Zap;
       iconColor = 'text-emerald-400';
     }
@@ -176,7 +176,7 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
               <div className="text-xs font-mono text-slate-300">
                 {params.hubCode} Live Condition Preview
               </div>
-              <div className="text-base font-semibold text-white">
+              <div className="text-base font-semibold text-slate-50">
                 {conditionTitle}
               </div>
               <div className="text-xs text-slate-300 mt-0.5">{conditionDetail}</div>
@@ -190,19 +190,19 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
             <>
               <div className="tile-3d rounded-lg px-3 py-2">
                 <div className="text-slate-400">Wind</div>
-                <div className="font-mono font-semibold text-white tabular-nums">
+                <div className="font-mono font-semibold text-slate-50 tabular-nums">
                   {params.crosswindKt} kt
                 </div>
               </div>
               <div className="tile-3d rounded-lg px-3 py-2">
                 <div className="text-slate-400">RVR</div>
-                <div className="font-mono font-semibold text-white tabular-nums">
+                <div className="font-mono font-semibold text-slate-50 tabular-nums">
                   {params.rvrFt.toLocaleString()} ft
                 </div>
               </div>
               <div className="tile-3d rounded-lg px-3 py-2">
                 <div className="text-slate-400">Ice / Temp</div>
-                <div className="font-mono font-semibold text-white tabular-nums">
+                <div className="font-mono font-semibold text-slate-50 tabular-nums">
                   {params.icingMm.toFixed(1)}mm / {params.temperatureC}°C
                 </div>
               </div>
@@ -211,19 +211,19 @@ export const WeatherConditionVisualizer: React.FC<WeatherConditionVisualizerProp
             <>
               <div className="tile-3d rounded-lg px-3 py-2">
                 <div className="text-slate-400">Catenary</div>
-                <div className="font-mono font-semibold text-white tabular-nums">
+                <div className="font-mono font-semibold text-slate-50 tabular-nums">
                   {params.catenaryVoltageKv.toFixed(1)} kV
                 </div>
               </div>
               <div className="tile-3d rounded-lg px-3 py-2">
                 <div className="text-slate-400">Hydraulic</div>
-                <div className="font-mono font-semibold text-white tabular-nums">
+                <div className="font-mono font-semibold text-slate-50 tabular-nums">
                   {params.hydraulicPsi.toLocaleString()} psi
                 </div>
               </div>
               <div className="tile-3d rounded-lg px-3 py-2">
                 <div className="text-slate-400">Bearing</div>
-                <div className="font-mono font-semibold text-white tabular-nums">
+                <div className="font-mono font-semibold text-slate-50 tabular-nums">
                   {params.bearingTempC} °C
                 </div>
               </div>

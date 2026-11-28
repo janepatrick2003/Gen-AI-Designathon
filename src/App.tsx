@@ -669,7 +669,7 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 bg-white/70 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="relative z-50 flex">
@@ -690,7 +690,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className="m-3 p-2 h-10 w-10 rounded-md glass-panel text-white flex items-center justify-center"
+              className="m-3 p-2 h-10 w-10 rounded-md glass-panel text-slate-50 flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -700,12 +700,12 @@ export default function App() {
 
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex items-center lg:block bg-[#040D43]/85 border-b border-[#535983]/50 lg:border-b-0">
+        <div className="flex items-center lg:block bg-[#F7FAFF]/85 border-b border-[#B9C9E2]/50 lg:border-b-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation menu"
-            className="lg:hidden ml-4 p-2 rounded-md text-[#CBD0E5] hover:bg-white/10"
+            className="lg:hidden ml-4 p-2 rounded-md text-slate-300 hover:bg-slate-50/10"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -807,7 +807,7 @@ export default function App() {
 
           {activeStage !== 'feed' && !selectedEvent && (
             <HoloCard3D intensity="normal" className="p-10 text-center max-w-lg mx-auto mt-10 space-y-3">
-              <div className="text-base font-semibold text-white">
+              <div className="text-base font-semibold text-slate-50">
                 No Disruption Event Loaded
               </div>
               <p className="text-xs text-slate-400">

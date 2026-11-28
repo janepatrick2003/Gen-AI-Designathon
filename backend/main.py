@@ -55,7 +55,7 @@ from notifier import (  # noqa: E402
 
 seed_initial_db_if_empty()
 
-app = FastAPI(title="Meridian Dispatch API", version="2.0.0")
+app = FastAPI(title="BackOnTrack API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -145,7 +145,7 @@ class WorkOrderStatusRequest(BaseModel):
 def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
-        "service": "Meridian Dispatch Operations Engine",
+        "service": "BackOnTrack Operations Engine",
     }
 
 
@@ -272,7 +272,7 @@ async def voice_twiml_outbound(call_id: str, request: Request) -> Response:
         f'<Gather input="speech dtmf" action="{gather_url}" method="POST" speechTimeout="auto" language="{lang}">'
         f'<Say voice="alice" language="{lang}">{prompt_text}</Say>'
         "</Gather>"
-        '<Say voice="alice">We did not hear a selection. Please check your Meridian mobile pass or call support.</Say>'
+        '<Say voice="alice">We did not hear a selection. Please check your BackOnTrack mobile pass or call support.</Say>'
         "</Response>"
     )
     return Response(content=twiml, media_type="application/xml")
@@ -797,5 +797,5 @@ async def agents_websocket(websocket: WebSocket) -> None:
 if __name__ == "__main__":
     host = os.getenv("BACKEND_HOST", "0.0.0.0")
     port = int(os.getenv("BACKEND_PORT", "8000"))
-    print(f"Starting Meridian Dispatch Operations Backend on http://{host}:{port}")
+    print(f"Starting BackOnTrack Operations Backend on http://{host}:{port}")
     uvicorn.run("main:app", host=host, port=port, reload=False)

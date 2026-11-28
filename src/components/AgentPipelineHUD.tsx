@@ -29,14 +29,14 @@ export const AgentPipelineHUD: React.FC<AgentPipelineHUDProps> = ({
         aria-label="Live Autonomous Operations Pipeline"
         className="space-y-3.5"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-50/10">
           <div className="flex items-center gap-2.5">
             <Activity
               className={`w-4 h-4 ${
                 streamConnected ? 'text-sky-400' : 'text-amber-400'
               }`}
             />
-            <h2 className="text-sm font-semibold text-white">
+            <h2 className="text-sm font-semibold text-slate-50">
               Autonomous Agent Execution Console
             </h2>
           </div>
@@ -55,7 +55,7 @@ export const AgentPipelineHUD: React.FC<AgentPipelineHUDProps> = ({
               <button
                 type="button"
                 onClick={onReconnect}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium gloss-secondary text-white rounded"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium gloss-secondary text-slate-50 rounded"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Connect</span>
@@ -121,7 +121,7 @@ export const AgentPipelineHUD: React.FC<AgentPipelineHUDProps> = ({
                 className="tile-3d px-3 py-2 rounded-lg space-y-1"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-2 font-medium text-white">
+                  <span className="inline-flex items-center gap-2 font-medium text-slate-50">
                     {entry.status === 'running' ? (
                       <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin" />
                     ) : entry.status === 'completed' ? (
@@ -137,7 +137,7 @@ export const AgentPipelineHUD: React.FC<AgentPipelineHUDProps> = ({
                 </div>
                 <div className="text-xs text-slate-300">{entry.message}</div>
                 {entry.tokenBuffer && (
-                  <pre className="p-2 rounded bg-black/40 border border-white/[0.06] font-mono text-[11px] text-sky-200 whitespace-pre-wrap break-words max-h-24 overflow-y-auto">
+                  <pre className="p-2 rounded bg-white/40 border border-slate-50/[0.06] font-mono text-[11px] text-sky-200 whitespace-pre-wrap break-words max-h-24 overflow-y-auto">
                     {entry.tokenBuffer.trim()}
                   </pre>
                 )}
