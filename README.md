@@ -21,6 +21,7 @@ BackOnTrack spots weather and equipment problems, works out which flights, train
 ![SQLite](https://img.shields.io/badge/SQLite-persistence-003B57?logo=sqlite&logoColor=white)
 
 [Overview](#overview) •
+[Demo](#demo-video) •
 [Screenshots](#screenshots) •
 [Architecture](#architecture) •
 [Getting started](#getting-started) •
@@ -36,6 +37,7 @@ BackOnTrack spots weather and equipment problems, works out which flights, train
 ## Table of contents
 
 - [Overview](#overview)
+- [Demo video](#demo-video)
 - [Key capabilities](#key-capabilities)
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
@@ -67,6 +69,14 @@ When a storm hits an airport or power fails on a rail line, one problem quickly 
 4. **Approve and notify.** A controller works through a pre-dispatch checklist and approves a plan. Each traveler then gets **exactly one** SMS, email or push alert, and can receive a phone call that reads out rebooking options and takes their choice by voice or keypad.
 
 Each agent's progress streams live to the browser over a WebSocket, so controllers can see what it's doing as it works.
+
+## Demo video
+
+A 6½-minute narrated walkthrough of the whole workflow, from detecting a disruption to rebooking travelers by voice, recorded from the running app.
+
+<a href="demo/BackOnTrack_Demo.mp4"><img src="demo/poster.jpg" alt="Watch the BackOnTrack product walkthrough" width="100%" /></a>
+
+**[▶ Watch the demo](demo/BackOnTrack_Demo.mp4)** · [Chapters and recording notes](demo/README.md)
 
 ## Key capabilities
 
@@ -452,6 +462,11 @@ erDiagram
 │   ├── components/             # One view per workflow step, plus shared UI
 │   ├── types/operations.ts     # Shared domain types
 │   └── index.css               # Design tokens and component styles
+├── demo/
+│   ├── BackOnTrack_Demo.mp4    # Narrated product walkthrough (6:30)
+│   ├── BackOnTrack_Demo.srt    # Subtitles for the walkthrough
+│   ├── README.md               # Chapters, recording notes and how to re-record
+│   └── scripts/                # Playwright + ffmpeg scripts that record and build the video
 ├── docs/
 │   ├── assets/banner.svg
 │   └── screenshots/            # Images used in this README

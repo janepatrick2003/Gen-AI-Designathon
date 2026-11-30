@@ -1,0 +1,17 @@
+{
+  "name": "backontrack-demo-recorder",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Scripts that record and assemble the narrated BackOnTrack product walkthrough video.",
+  "type": "module",
+  "scripts": {
+    "crowd": "node gen_crowd.mjs crowd_frames",
+    "tts": "powershell -NoProfile -ExecutionPolicy Bypass -File tts.ps1 -Dir .",
+    "record": "node record.mjs",
+    "build": "node build.mjs BackOnTrack_Demo.mp4"
+  },
+  "dependencies": {
+    "ffmpeg-static": "5.2.0",
+    "playwright-core": "1.49.1"
+  }
+}

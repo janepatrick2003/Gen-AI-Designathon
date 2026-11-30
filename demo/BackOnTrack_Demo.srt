@@ -1,0 +1,99 @@
+1
+00:00:01,281 --> 00:00:15,616
+This is BackOnTrack. Disruption happens. We keep you moving. In the next few minutes, we'll see how it detects a disruption, plans the recovery, and keeps every traveler informed.
+
+2
+00:00:17,015 --> 00:00:25,900
+BackOnTrack is a single operations console for airline and rail disruption recovery, run by a team of autonomous AI agents.
+
+3
+00:00:26,403 --> 00:00:35,783
+It covers the whole lifecycle: live detection, impact analysis, recovery planning, controller approval, and traveler notifications.
+
+4
+00:00:38,821 --> 00:00:41,871
+Let's enter the operations console.
+
+5
+00:00:48,418 --> 00:00:57,338
+Stage one is the live feed and simulator. The agent pipeline monitor at the top streams every AI agent's work in real time.
+
+6
+00:00:58,930 --> 00:01:08,960
+We'll inject a crosswind microburst at Denver. The preset loads the telemetry: strong crosswinds, wind shear, and low runway visibility.
+
+7
+00:01:20,526 --> 00:01:30,671
+Now we dispatch the autonomous pipeline. The detection, impact, and recovery agents run on Azure OpenAI, and their work streams in live.
+
+8
+00:01:39,771 --> 00:01:50,186
+The pipeline verified a new disruption event and selected it automatically. The detail panel summarizes severity, affected services, and crew at risk.
+
+9
+00:01:56,439 --> 00:02:04,419
+Stage two shows the impacted operations: every disrupted flight and train, with its delay and connection risk.
+
+10
+00:02:04,890 --> 00:02:13,075
+The travelers tab lists each affected passenger, with their loyalty tier, connection risk, and preferred contact channel.
+
+11
+00:02:13,906 --> 00:02:20,941
+The crew tab flags duty time legality exposure, so a recovery plan never breaks crew rules.
+
+12
+00:02:27,588 --> 00:02:40,868
+Stage three. The recovery agent has produced three distinct plans, compared side by side on cost, delay, connections preserved, crew compliance, and cascade risk.
+
+13
+00:02:44,307 --> 00:02:52,567
+Each plan carries a confidence score and its rationale. We'll select the recommended plan, and move on to approval.
+
+14
+00:03:00,667 --> 00:03:09,702
+Stage four keeps a human in the loop. The duty controller confirms the operational checklist, and signs off with an audit note.
+
+15
+00:03:27,105 --> 00:03:37,630
+On approval, the dispatch agent writes a personalized message for each traveler, on their preferred channel. Real contacts are messaged exactly once.
+
+16
+00:03:38,096 --> 00:03:44,461
+Every traveler in this scenario is a simulated contact, so no real messages are sent.
+
+17
+00:03:46,652 --> 00:03:56,332
+BackOnTrack can also follow up with a voice call. It reads out the rebooking alternatives, and understands the traveler's spoken reply.
+
+18
+00:04:00,594 --> 00:04:06,554
+Here the traveler asks for alternative one, and the call agent confirms the new booking.
+
+19
+00:04:25,315 --> 00:04:35,125
+The agent desks bring recovery into the terminal. The voice rebooking desk serves travelers at a kiosk or by phone, in seven languages.
+
+20
+00:04:36,749 --> 00:04:47,389
+A traveler asks, in Spanish, to be moved to the next available connection. The agent detects the language, rebooks, and replies in Spanish.
+
+21
+00:05:08,905 --> 00:05:18,670
+The vision queue desk watches terminal cameras. This machine has no webcam, so we're using a simulated camera feed of a busy gate.
+
+22
+00:05:19,152 --> 00:05:28,707
+One click captures a frame. The vision model estimates headcount, density, and queue wait, and recommends where to divert passengers.
+
+23
+00:05:49,935 --> 00:05:59,695
+Finally, work orders. When asset health breaches a threshold, the maintenance agent drafts a ticket with a repair window and a parts kit.
+
+24
+00:06:03,145 --> 00:06:07,380
+Field teams update the status as the repair progresses.
+
+25
+00:06:14,229 --> 00:06:26,279
+That's BackOnTrack. Detect, assess, recover, approve, and notify, in minutes instead of hours. Disruption happens. We keep you moving.

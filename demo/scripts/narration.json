@@ -1,0 +1,102 @@
+[
+ {
+  "id": "intro",
+  "text": "This is BackOnTrack. Disruption happens. We keep you moving. In the next few minutes, we'll see how it detects a disruption, plans the recovery, and keeps every traveler informed."
+ },
+ {
+  "id": "landing1",
+  "text": "BackOnTrack is a single operations console for airline and rail disruption recovery, run by a team of autonomous AI agents."
+ },
+ {
+  "id": "landing2",
+  "text": "It covers the whole lifecycle: live detection, impact analysis, recovery planning, controller approval, and traveler notifications."
+ },
+ {
+  "id": "enter",
+  "text": "Let's enter the operations console."
+ },
+ {
+  "id": "feed1",
+  "text": "Stage one is the live feed and simulator. The agent pipeline monitor at the top streams every AI agent's work in real time."
+ },
+ {
+  "id": "feed2",
+  "text": "We'll inject a crosswind microburst at Denver. The preset loads the telemetry: strong crosswinds, wind shear, and low runway visibility."
+ },
+ {
+  "id": "feed3",
+  "text": "Now we dispatch the autonomous pipeline. The detection, impact, and recovery agents run on Azure OpenAI, and their work streams in live."
+ },
+ {
+  "id": "feed4",
+  "text": "The pipeline verified a new disruption event and selected it automatically. The detail panel summarizes severity, affected services, and crew at risk."
+ },
+ {
+  "id": "impact1",
+  "text": "Stage two shows the impacted operations: every disrupted flight and train, with its delay and connection risk."
+ },
+ {
+  "id": "impact2",
+  "text": "The travelers tab lists each affected passenger, with their loyalty tier, connection risk, and preferred contact channel."
+ },
+ {
+  "id": "impact3",
+  "text": "The crew tab flags duty time legality exposure, so a recovery plan never breaks crew rules."
+ },
+ {
+  "id": "recovery1",
+  "text": "Stage three. The recovery agent has produced three distinct plans, compared side by side on cost, delay, connections preserved, crew compliance, and cascade risk."
+ },
+ {
+  "id": "recovery2",
+  "text": "Each plan carries a confidence score and its rationale. We'll select the recommended plan, and move on to approval."
+ },
+ {
+  "id": "approval1",
+  "text": "Stage four keeps a human in the loop. The duty controller confirms the operational checklist, and signs off with an audit note."
+ },
+ {
+  "id": "approval2",
+  "text": "On approval, the dispatch agent writes a personalized message for each traveler, on their preferred channel. Real contacts are messaged exactly once."
+ },
+ {
+  "id": "approval3",
+  "text": "Every traveler in this scenario is a simulated contact, so no real messages are sent."
+ },
+ {
+  "id": "approval4",
+  "text": "BackOnTrack can also follow up with a voice call. It reads out the rebooking alternatives, and understands the traveler's spoken reply."
+ },
+ {
+  "id": "approval5",
+  "text": "Here the traveler asks for alternative one, and the call agent confirms the new booking."
+ },
+ {
+  "id": "voice1",
+  "text": "The agent desks bring recovery into the terminal. The voice rebooking desk serves travelers at a kiosk or by phone, in seven languages."
+ },
+ {
+  "id": "voice2",
+  "text": "A traveler asks, in Spanish, to be moved to the next available connection. The agent detects the language, rebooks, and replies in Spanish."
+ },
+ {
+  "id": "vision1",
+  "text": "The vision queue desk watches terminal cameras. This machine has no webcam, so we're using a simulated camera feed of a busy gate."
+ },
+ {
+  "id": "vision2",
+  "text": "One click captures a frame. The vision model estimates headcount, density, and queue wait, and recommends where to divert passengers."
+ },
+ {
+  "id": "work1",
+  "text": "Finally, work orders. When asset health breaches a threshold, the maintenance agent drafts a ticket with a repair window and a parts kit."
+ },
+ {
+  "id": "work2",
+  "text": "Field teams update the status as the repair progresses."
+ },
+ {
+  "id": "outro",
+  "text": "That's BackOnTrack. Detect, assess, recover, approve, and notify, in minutes instead of hours. Disruption happens. We keep you moving."
+ }
+]

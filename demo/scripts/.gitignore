@@ -1,0 +1,12 @@
+# Generated while recording; regenerate with the npm scripts in package.json
+node_modules/
+frames/
+crowd_frames/
+audio/
+crowd.y4m
+timeline.json
+concat.txt
+pill.png
+fail_*.png
+*.mp4
+*.srt
