@@ -603,11 +603,13 @@ All settings come from environment variables. **The code contains no fallback va
 | `TWILIO_AUTH_TOKEN` | For SMS/voice | Twilio auth token. Also used to check that callbacks really come from Twilio. |
 | `TWILIO_FROM_NUMBER` | For SMS/voice | A Twilio number you own, in E.164 format (`+<country><number>`) |
 | `DEFAULT_PHONE_COUNTRY_CODE` | | Country code added to 10-digit numbers with no `+`. If unset, such numbers are rejected. |
+| `VOICE_CALL_PROVIDER` | | How recovery calls run: `browser` (default) speaks the alternatives and listens on the controller's device, free and with no telephony account; `twilio` dials the traveler's real phone through Twilio. |
 | `PUBLIC_BASE_URL` | For two-way calls | Public HTTPS address of the backend (e.g. an ngrok tunnel) so Twilio can reach the TwiML callbacks |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` | For email | SMTP server details (uses STARTTLS) |
 | `SMTP_FROM` | | Sender address. Defaults to `SMTP_USER`. |
 | `PUSH_WEBHOOK_URL` | For push | Address that receives push notifications as JSON |
-| `DEMO_TRAVELER_PHONE` | | Makes the first demo traveler a **real** contact who receives live SMS and calls. Leave unset to keep every demo traveler simulated. |
+| `DEMO_TRAVELER_PHONE` | | Makes the first SMS demo traveler a **real** contact who receives live SMS and calls. Leave unset to keep every demo traveler simulated. |
+| `DEMO_TRAVELER_EMAIL` | | Makes the first email demo traveler a **real** contact who receives live email alerts. |
 
 #### Observability
 
@@ -678,8 +680,8 @@ Send JSON with an `action` field. The server broadcasts progress and results to 
 - **No env files in git.** `.gitignore` excludes `.env`, `.env.*`, `*.env` and their copies in subfolders, including sample and template files. The setup values are documented in this README instead.
 - **No databases in git.** SQLite files (`*.db`, `*.db-wal`, `*.db-shm`) and `backend/data/` are ignored because they can hold traveler contact details.
 - **A human approves real messages.** Real contacts are only messaged after a controller approves the plan, and the `sent_once` flag guarantees **at most one** alert per real contact. Retries never send twice.
-- **Demo travelers are simulated by default.** No real phone number is included. One is used only when you set `DEMO_TRAVELER_PHONE`.
-- **Twilio callbacks are checked.** When `TWILIO_AUTH_TOKEN` and `PUBLIC_BASE_URL` are set, incoming callbacks are checked against Twilio's `X-Twilio-Signature`.
+- **Demo travelers are simulated by default.** No real phone number is included. One is used only when you set `DEMO_TRAVELER_PHONE` or `DEMO_TRAVELER_EMAIL`.
+- **Twilio callbacks are checked.** When `TWILIO_AUTH_TOKEN` and `PUBLIC_BASE_URL` are set, incoming callbacks must carry a valid Twilio `X-Twilio-Signature`; unsigned requests are rejected.
 - **Camera frames are limited.** Only JPEG, PNG or WebP images under 3 MB are accepted.
 
 ## Troubleshooting
@@ -693,6 +695,7 @@ Send JSON with an `action` field. The server broadcasts progress and results to 
 | The vision desk shows `analyzerSource: Autonomous Optical Telemetry` | The vision model call failed, so a size-based estimate was shown. Check that the deployment accepts images. |
 | Alerts show `SMS dispatch gateway not configured` | One of `TWILIO_API_BASE_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` or `TWILIO_FROM_NUMBER` is missing. |
 | Twilio rejects messages or calls | `TWILIO_FROM_NUMBER` must be a number your Twilio account owns. Trial accounts can only reach **verified** numbers, and SMS to some countries (e.g. India) needs sender registration. |
+| Calls play "cannot reach your server" and hang up, or show "Twilio trial accounts can only play Twilio's demo call" | New Twilio trial accounts only run Twilio's own demo call scripts. Upgrade the Twilio account, or set `VOICE_CALL_PROVIDER=browser`. |
 | Calls read the message but don't take the traveler's choice | Set `PUBLIC_BASE_URL` to a public HTTPS address of the backend, e.g. `ngrok http <BACKEND_PORT>`. |
 | **Start Webcam** says no camera was found | Browsers only allow the camera on `localhost` or HTTPS, and virtual machines often have no camera. Use **Upload Frame** instead, which runs the same pipeline. |
 | `npm install` fails with `ERESOLVE` | Run `npm install --legacy-peer-deps`. |

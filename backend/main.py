@@ -238,8 +238,11 @@ def _verify_twilio_signature_if_enabled(request: Request, params: dict[str, str]
     auth_token = env("TWILIO_AUTH_TOKEN")
     public_base = env("PUBLIC_BASE_URL").rstrip("/")
     sig = request.headers.get("X-Twilio-Signature", "").strip()
-    if not auth_token or not public_base or not sig:
+    if not auth_token or not public_base:
         return True
+    if not sig:
+        # The webhooks are publicly reachable once PUBLIC_BASE_URL is set: unsigned requests are rejected.
+        return False
     full_url = f"{public_base}{request.url.path}"
     data_str = full_url + "".join(f"{k}{params[k]}" for k in sorted(params.keys()))
     digest = hmac.new(auth_token.encode("utf-8"), data_str.encode("utf-8"), hashlib.sha1).digest()
@@ -648,12 +651,19 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 )
 
                 call_id = f"CALL-{int(time.time() * 1000) % 1000000}"
+                # VOICE_CALL_PROVIDER=twilio dials a real phone through Twilio; anything else (the
+                # default, "browser") runs the call in the console with browser TTS and speech-to-text.
+                use_twilio_voice = env("VOICE_CALL_PROVIDER").lower() == "twilio"
                 await ws_manager.broadcast({
                     "eventId": event_id,
                     "type": "agent:started",
                     "agent": "outbound_voice_caller_agent",
                     "label": "Outbound Recovery Call Agent",
-                    "message": f"Dialing {normalized_phone} for {pax_name} ({pnr}) and preparing TTS alternatives...",
+                    "message": (
+                        f"Dialing {normalized_phone} for {pax_name} ({pnr}) and preparing TTS alternatives..."
+                        if use_twilio_voice
+                        else f"Starting browser voice call for {pax_name} ({pnr}) and preparing TTS alternatives..."
+                    ),
                 })
 
                 public_base = env("PUBLIC_BASE_URL").rstrip("/")
@@ -668,7 +678,11 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     "passengerName": pax_name,
                     "phoneNumber": normalized_phone,
                     "language": language,
-                    "callMode": "Telephony + Interactive TTS/STT" if public_base else "Voice Call Bridge (TTS/STT)",
+                    "callMode": (
+                        ("Telephony + Interactive TTS/STT" if public_base else "Voice Call Bridge (TTS/STT)")
+                        if use_twilio_voice
+                        else "Live Browser TTS/STT Call"
+                    ),
                     "providerCallSid": "",
                     "callStatus": "Speaking Alternatives",
                     "statusDetail": "Preparing call...",
@@ -682,14 +696,22 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 }
                 save_voice_call(draft_call)
 
-                placed_ok, call_sid, detail = await asyncio.to_thread(
-                    place_outbound_voice_call,
-                    normalized_phone,
-                    spoken_prompt,
-                    twiml_url,
-                    status_cb,
-                    language,
-                )
+                if use_twilio_voice:
+                    placed_ok, call_sid, detail = await asyncio.to_thread(
+                        place_outbound_voice_call,
+                        normalized_phone,
+                        spoken_prompt,
+                        twiml_url,
+                        status_cb,
+                        language,
+                    )
+                else:
+                    placed_ok, call_sid, detail = (
+                        False,
+                        "",
+                        "Browser voice call active: alternatives are spoken on this device; "
+                        "capture the traveler's reply with the microphone or type it",
+                    )
                 call_mode = (
                     "Real Phone Call (Two-Way)"
                     if (placed_ok and twiml_url)

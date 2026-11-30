@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from config import env
+from config import demo_contact_for, env
 from llm_client import (
     generate_recovery_options_with_azure_llm,
     get_llm_provider_name,
@@ -84,15 +84,17 @@ ROSTER_SAMPLES = [
 
 
 def _roster_samples() -> list[dict[str, Any]]:
-    """Return the traveler roster, marking the first traveler real when DEMO_TRAVELER_PHONE is set.
+    """Return the traveler roster with configured demo contacts marked as real travelers.
 
-    A real traveler receives live SMS/voice alerts, so the number only ever comes from the
-    environment; without it every roster entry stays simulated.
+    DEMO_TRAVELER_PHONE replaces the first SMS traveler and DEMO_TRAVELER_EMAIL the first email
+    traveler. Real travelers receive live alerts, so their contacts only ever come from the
+    environment; without them every roster entry stays simulated.
     """
     roster = [dict(t) for t in ROSTER_SAMPLES]
-    demo_phone = env("DEMO_TRAVELER_PHONE")
-    if demo_phone:
-        roster[0].update({"contact": demo_phone, "isRealUser": True})
+    for t in roster:
+        real = demo_contact_for(t["contact"])
+        if real:
+            t.update({"contact": real, "isRealUser": True})
     return roster
 
 

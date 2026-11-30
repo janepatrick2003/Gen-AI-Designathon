@@ -140,12 +140,12 @@ def place_outbound_voice_call(
         "From": from_num,
     }
     if twiml_url and twiml_url.startswith(("https://", "http://")):
+        # Twilio defaults both webhooks to POST, so no *Method parameters are needed.
         form_data["Url"] = twiml_url
-        form_data["Method"] = "POST"
         if status_callback_url and status_callback_url.startswith(("https://", "http://")):
             form_data["StatusCallback"] = status_callback_url
-            form_data["StatusCallbackMethod"] = "POST"
     else:
+        # No public webhook URL: play a one-way spoken message from inline TwiML.
         safe_text = xml_escape(spoken_prompt)
         safe_lang = xml_escape(language or "en-US")
         form_data["Twiml"] = f'<Response><Say voice="alice" language="{safe_lang}">{safe_text}</Say></Response>'
@@ -162,6 +162,13 @@ def place_outbound_voice_call(
             call_sid = str(body.get("sid", ""))
             return True, call_sid, f"Real outbound call placed from {from_num} to {normalized}"
         err_detail = _extract_gateway_error(resp)
+        if "trial account" in err_detail.lower():
+            # New Twilio trial accounts can only run Twilio's own demo call scripts, never custom
+            # TwiML, so a BackOnTrack voice message needs an upgraded (pay-as-you-go) account.
+            return False, "", (
+                "Twilio trial accounts can only play Twilio's demo call, not a BackOnTrack message. "
+                "Upgrade the Twilio account to place real recovery calls · Browser TTS/STT active"
+            )
         return False, "", f"Voice gateway rejected ({err_detail}) · Browser TTS/STT active"
     except Exception:
         return False, "", "Voice telephony gateway connection error"

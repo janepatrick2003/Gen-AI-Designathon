@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage
 from langgraph.graph import END, START, StateGraph
 
 from llm_client import get_llm_provider_name, get_shared_llm
+from config import demo_contact_for
 from notifier import compose_and_dispatch_once
 from simulation_engine import HUB_METADATA, _deterministic_options, _deterministic_work_orders
 
@@ -282,8 +283,8 @@ async def run_disruption_langgraph(
                 "connectionRisk": conn_risk,
                 "specialAssistance": t["assist"],
                 "preferredChannel": t["channel"],
-                "contact": t["contact"],
-                "isRealUser": False,
+                "contact": demo_contact_for(t["contact"]) or t["contact"],
+                "isRealUser": bool(demo_contact_for(t["contact"])),
                 "recommendedAction": (
                     f"Rebook onto protected bank or transfer at {srv['destination']} hub"
                     if conn_risk == "Missed (<20m)"

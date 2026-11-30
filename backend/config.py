@@ -50,3 +50,22 @@ def env_int(name: str, default: int) -> int:
 def env_list(name: str) -> list[str]:
     """Return a comma-separated variable as a list of non-empty, trimmed items."""
     return [item.strip() for item in env(name).split(",") if item.strip()]
+
+
+# Placeholder roster contacts that may be replaced by real demo contacts from the environment.
+# A traveler only ever receives live SMS/email/calls when its contact comes from here.
+_DEMO_CONTACT_VARS = {
+    "roster-sim://sms-1": "DEMO_TRAVELER_PHONE",
+    "roster-sim://email-3": "DEMO_TRAVELER_EMAIL",
+}
+
+
+def demo_contact_for(placeholder: str) -> str:
+    """Return the real demo contact configured for a roster placeholder, or "" when none is set."""
+    var = _DEMO_CONTACT_VARS.get(placeholder)
+    return env(var) if var else ""
+
+
+def demo_contact_items() -> list[tuple[str, str]]:
+    """Return (placeholder, real contact) pairs for every demo contact that is configured."""
+    return [(ph, env(var)) for ph, var in _DEMO_CONTACT_VARS.items() if env(var)]

@@ -112,13 +112,88 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   const voiceCalls: VoiceCallRecord[] = event.voiceCalls ?? [];
   const latestCall = voiceCalls[0] ?? null;
 
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const ttsTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    // Ask the browser to load its voice list now so a matching voice is ready for the first call.
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.getVoices();
+  }, []);
+
+  const clearTtsTimers = () => {
+    ttsTimersRef.current.forEach((t) => window.clearTimeout(t));
+    ttsTimersRef.current = [];
+  };
+
+  const pickVoice = (langCode: string): SpeechSynthesisVoice | undefined => {
+    const voices = window.speechSynthesis.getVoices();
+    const base = langCode.split('-')[0].toLowerCase();
+    return (
+      voices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase()) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith(base))
+    );
+  };
+
   const speakTts = (text: string, langCode: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
-    window.speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(text);
-    utt.lang = langCode;
-    utt.rate = 0.98;
-    window.speechSynthesis.speak(utt);
+    if (typeof window === 'undefined' || !text) return;
+    if (!('speechSynthesis' in window)) {
+      setTtsNotice('Speech playback is not supported in this browser. Use Microsoft Edge or Google Chrome.');
+      return;
+    }
+    const synth = window.speechSynthesis;
+    clearTtsTimers();
+    if (synth.speaking || synth.pending) synth.cancel();
+
+    const voice = pickVoice(langCode);
+    // The voice list loads lazily, so an empty list only means "not loaded yet".
+    const voicesLoaded = synth.getVoices().length > 0;
+    const voiceNote = voice
+      ? `voice: ${voice.name}`
+      : voicesLoaded
+        ? `no ${langCode} voice is installed, so the browser's default voice is used`
+        : "browser's default voice";
+    // Chromium drops an utterance queued in the same tick as cancel() and can cut off long
+    // utterances, so speak sentence by sentence after a short pause.
+    const sentences = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    let started = false;
+
+    ttsTimersRef.current.push(
+      window.setTimeout(() => {
+        synth.resume();
+        sentences.forEach((sentence, i) => {
+          const utt = new SpeechSynthesisUtterance(sentence);
+          utt.lang = langCode;
+          utt.rate = 0.98;
+          if (voice) utt.voice = voice;
+          utt.onstart = () => {
+            if (started) return;
+            started = true;
+            setTtsNotice(
+              `Speaking now (${voiceNote}). If you hear nothing, this device's audio output is not reaching your speakers.`
+            );
+          };
+          utt.onerror = (ev) => {
+            if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+            setTtsNotice(
+              ev.error === 'not-allowed'
+                ? 'The browser blocked automatic speech. Click "Replay Alternatives TTS" to hear it.'
+                : `Speech playback failed (${ev.error}). Click "Replay Alternatives TTS" to retry.`
+            );
+          };
+          if (i === sentences.length - 1) {
+            utt.onend = () => setTtsNotice('Finished speaking. Click "Replay Alternatives TTS" to hear it again.');
+          }
+          synth.speak(utt);
+        });
+      }, 120)
+    );
+    ttsTimersRef.current.push(
+      window.setTimeout(() => {
+        if (!started) {
+          setTtsNotice('Speech did not start. Click "Replay Alternatives TTS" to play it.');
+        }
+      }, 8000)
+    );
   };
 
   useEffect(() => {
@@ -139,6 +214,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
+      ttsTimersRef.current.forEach((t) => window.clearTimeout(t));
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -827,6 +903,11 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   <span className="text-slate-400">Call Dispatch Status: </span>
                   <span>{latestCall.statusDetail}</span>
                 </div>
+                {ttsNotice && (
+                  <div role="status" aria-live="polite" className="text-xs text-sky-300">
+                    {ttsNotice}
+                  </div>
+                )}
 
                 {/* Spoken TTS Script */}
                 <div className="p-3 rounded-lg bg-white/35 border border-slate-50/10 text-xs space-y-1">
