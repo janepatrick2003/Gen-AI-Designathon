@@ -261,7 +261,16 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setMicNotice('Speech capture is unavailable in this browser. Type or pick an alternative below.');
+      setMicNotice('Speech capture is unavailable in this browser. Use Microsoft Edge or Google Chrome, or type the reply below.');
+      return;
+    }
+    if (!window.isSecureContext) {
+      setMicNotice(
+        `The browser blocks the microphone on ${window.location.origin} because it is not HTTPS or localhost. ` +
+          'Open the app at http://localhost on the machine running it, or add this address to ' +
+          '"Insecure origins treated as secure" in edge://flags (or chrome://flags) on this computer and restart the browser. ' +
+          'You can also type the reply below.'
+      );
       return;
     }
     try {
@@ -277,7 +286,22 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
         setPassengerSpeech(combined.trim());
       };
       rec.onerror = (ev) => {
-        setMicNotice(`Microphone notice: ${ev.error}. Enter spoken reply manually below.`);
+        const reasons: Record<string, string> = {
+          'audio-capture':
+            'No working microphone was found. Plug one in, check that Windows Settings > Privacy > Microphone allows apps and the browser, and close other apps using it.',
+          'not-allowed':
+            'Microphone permission was denied. Click the lock or camera icon in the address bar, allow the microphone for this site, and try again.',
+          'service-not-allowed':
+            'Microphone permission was denied. Click the lock or camera icon in the address bar, allow the microphone for this site, and try again.',
+          network:
+            "The browser's speech recognition service could not be reached. It needs internet access; a lab or office firewall may be blocking it.",
+          'no-speech': 'No speech was heard. Click the mic button and speak clearly within a few seconds.',
+          aborted: 'Listening stopped before any speech was captured.',
+          'language-not-supported': 'Speech recognition does not support the selected call language in this browser.',
+        };
+        setMicNotice(
+          `${reasons[ev.error] ?? `Microphone error: ${ev.error}.`} You can also type the reply below.`
+        );
         setIsListeningMic(false);
       };
       rec.onend = () => {
@@ -867,7 +891,9 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
             {/* Active Outbound Call Session (TTS Spoken Alternatives + STT Rebooking) */}
             {latestCall && (
-              <div className="tile-3d rounded-xl p-4 space-y-4">
+              // Kept flat (no 3D lift): the lifted tile-3d card's perspective-projected box covered
+              // the Place Call button above it on 1366-1440px wide screens.
+              <div className="tile-3d rounded-xl p-4 space-y-4" style={{ transform: 'none' }}>
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-50/10 text-xs">
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="font-mono font-semibold text-sky-300">{latestCall.id}</span>
