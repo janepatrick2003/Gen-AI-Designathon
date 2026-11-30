@@ -1,11 +1,22 @@
-import os
 import smtplib
 from email.message import EmailMessage
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 import httpx
 
+from config import env
 from llm_client import personalize_traveler_message_with_azure_llm
+
+
+def _twilio_config() -> tuple[str, str, str, str] | None:
+    """Return (api_base_url, account_sid, auth_token, from_number), or None when incomplete."""
+    api_base = env("TWILIO_API_BASE_URL").rstrip("/")
+    sid = env("TWILIO_ACCOUNT_SID")
+    token = env("TWILIO_AUTH_TOKEN")
+    from_num = normalize_phone_e164(env("TWILIO_FROM_NUMBER"))
+    if not (api_base and sid and token and from_num):
+        return None
+    return api_base, sid, token, from_num
 
 
 def _is_valid_email(value: str) -> bool:
@@ -24,12 +35,10 @@ def normalize_phone_e164(phone: str, country_code: str | None = None) -> str:
         return ""
     if raw.startswith("+"):
         return f"+{digits}"
-    prefix = (country_code or os.getenv("DEFAULT_PHONE_COUNTRY_CODE", "+91")).strip()
-    if not prefix.startswith("+"):
-        prefix = f"+{''.join(ch for ch in prefix if ch.isdigit()) or '91'}"
-    prefix_digits = prefix.lstrip("+")
+    prefix_digits = "".join(ch for ch in (country_code or env("DEFAULT_PHONE_COUNTRY_CODE")) if ch.isdigit())
     if len(digits) == 10:
-        return f"+{prefix_digits}{digits}"
+        # A bare national number needs a country code; without one it cannot be dialled reliably.
+        return f"+{prefix_digits}{digits}" if prefix_digits else ""
     return f"+{digits}"
 
 
@@ -112,22 +121,20 @@ def place_outbound_voice_call(
     language: str = "en-US",
 ) -> tuple[bool, str, str]:
     """Place a real outbound voice call via telephony REST API when configured."""
-    sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
-    token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-    from_num = normalize_phone_e164(os.getenv("TWILIO_FROM_NUMBER", "").strip())
-
     normalized = normalize_phone_e164(to_phone)
     if not _is_valid_phone(normalized):
         return False, "", f"Invalid phone number: {to_phone}"
 
-    if not sid or not token or not from_num:
+    twilio = _twilio_config()
+    if twilio is None:
         return (
             False,
             "",
             "Live Browser Voice Call active (telephony gateway credentials not configured for PSTN dialing)",
         )
+    api_base, sid, token, from_num = twilio
 
-    url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json"
+    url = f"{api_base}/Accounts/{sid}/Calls.json"
     form_data: dict[str, str] = {
         "To": normalized,
         "From": from_num,
@@ -161,14 +168,15 @@ def place_outbound_voice_call(
 
 
 def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool, str]:
-    host = os.getenv("SMTP_HOST", "").strip()
-    port = int(os.getenv("SMTP_PORT", "587"))
-    user = os.getenv("SMTP_USER", "").strip()
-    password = os.getenv("SMTP_PASSWORD", "").strip()
-    sender = os.getenv("SMTP_FROM", user or "alerts@backontrack.local").strip()
+    host = env("SMTP_HOST")
+    port_raw = env("SMTP_PORT")
+    user = env("SMTP_USER")
+    password = env("SMTP_PASSWORD")
+    sender = env("SMTP_FROM") or user
 
-    if not host or not user or not password:
+    if not host or not port_raw.isdigit() or not user or not password:
         return False, "Email dispatch gateway not configured"
+    port = int(port_raw)
 
     msg = EmailMessage()
     msg["From"] = sender
@@ -187,15 +195,15 @@ def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool,
 
 
 def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
-    sid = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
-    token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-    from_num = normalize_phone_e164(os.getenv("TWILIO_FROM_NUMBER", "").strip())
-
-    if not sid or not token or not from_num:
+    twilio = _twilio_config()
+    if twilio is None:
         return False, "SMS dispatch gateway not configured"
+    api_base, sid, token, from_num = twilio
 
     normalized = normalize_phone_e164(to_phone)
-    url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
+    if not _is_valid_phone(normalized):
+        return False, f"Invalid phone number: {to_phone}"
+    url = f"{api_base}/Accounts/{sid}/Messages.json"
     try:
         resp = httpx.post(
             url,
@@ -212,7 +220,7 @@ def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
 
 
 def _send_real_push_webhook(passenger: dict[str, Any], message: str) -> tuple[bool, str]:
-    webhook_url = os.getenv("PUSH_WEBHOOK_URL", "").strip()
+    webhook_url = env("PUSH_WEBHOOK_URL")
     if not webhook_url:
         return False, "Push notification gateway not configured"
     try:

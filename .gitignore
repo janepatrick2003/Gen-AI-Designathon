@@ -4,11 +4,21 @@ dist/
 coverage/
 .DS_Store
 *.log
-.env*
-!.env.example
+# Environment files: never commit any of them, including samples/templates
+.env
+.env.*
+*.env
+**/.env
+**/.env.*
 
 # Python / local runtime
 .venv/
 __pycache__/
 *.pyc
 backend/data/
+
+# Local databases (may contain traveler contact data)
+*.db
+*.db-wal
+*.db-shm
+/data/

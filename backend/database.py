@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Iterator
 
+from config import env
 from notifier import compose_and_dispatch_once
 from simulation_engine import HUB_METADATA, evaluate_disruption_from_params
 
@@ -1169,14 +1170,18 @@ def seed_initial_db_if_empty() -> None:
     with get_conn() as conn:
         cnt = conn.execute("SELECT COUNT(*) as cnt FROM feed_events").fetchone()["cnt"]
         if cnt > 0:
-            conn.execute(
-                """
-                UPDATE impacted_passengers
-                SET name = ?, preferred_channel = 'SMS', contact = '+918300040320', is_real_user = 1
-                WHERE contact = 'roster-sim://sms-1'
-                """,
-                ("Aarav Sharma",),
-            )
+            # Promote the first simulated SMS traveler to a real demo contact only when
+            # DEMO_TRAVELER_PHONE is configured; real contacts are never stored in code.
+            demo_phone = env("DEMO_TRAVELER_PHONE")
+            if demo_phone:
+                conn.execute(
+                    """
+                    UPDATE impacted_passengers
+                    SET name = ?, preferred_channel = 'SMS', contact = ?, is_real_user = 1
+                    WHERE contact = 'roster-sim://sms-1'
+                    """,
+                    ("Aarav Sharma", demo_phone),
+                )
             return
 
     now_ms = int(time.time() * 1000)

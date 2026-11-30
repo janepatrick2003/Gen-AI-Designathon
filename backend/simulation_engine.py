@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Any
 
+from config import env
 from llm_client import (
     generate_recovery_options_with_azure_llm,
     get_llm_provider_name,
@@ -73,13 +74,26 @@ HUB_METADATA: dict[str, dict[str, Any]] = {
 }
 
 ROSTER_SAMPLES = [
-    {"name": "Aarav Sharma", "tier": "Executive", "channel": "SMS", "contact": "+918300040320", "isRealUser": True, "assist": None},
+    {"name": "Aarav Sharma", "tier": "Executive", "channel": "SMS", "contact": "roster-sim://sms-1", "isRealUser": False, "assist": None},
     {"name": "Marcus Vance", "tier": "Priority", "channel": "Push", "contact": "roster-sim://push-2", "isRealUser": False, "assist": "Wheelchair (WCHR)"},
     {"name": "Priya Nair", "tier": "Executive", "channel": "Email", "contact": "roster-sim://email-3", "isRealUser": False, "assist": None},
     {"name": "David Morales", "tier": "Standard", "channel": "Email", "contact": "roster-sim://email-4", "isRealUser": False, "assist": None},
     {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "SMS", "contact": "roster-sim://sms-5", "isRealUser": False, "assist": None},
     {"name": "Kenji Takahashi", "tier": "Executive", "channel": "Push", "contact": "roster-sim://push-6", "isRealUser": False, "assist": None},
 ]
+
+
+def _roster_samples() -> list[dict[str, Any]]:
+    """Return the traveler roster, marking the first traveler real when DEMO_TRAVELER_PHONE is set.
+
+    A real traveler receives live SMS/voice alerts, so the number only ever comes from the
+    environment; without it every roster entry stays simulated.
+    """
+    roster = [dict(t) for t in ROSTER_SAMPLES]
+    demo_phone = env("DEMO_TRAVELER_PHONE")
+    if demo_phone:
+        roster[0].update({"contact": demo_phone, "isRealUser": True})
+    return roster
 
 
 def _deterministic_options(
@@ -332,7 +346,7 @@ def evaluate_disruption_from_params(
         })
 
     impacted_passengers: list[dict[str, Any]] = []
-    for idx, t in enumerate(ROSTER_SAMPLES):
+    for idx, t in enumerate(_roster_samples()):
         srv = impacted_services[idx % len(impacted_services)]
         conn_risk = (
             "Missed (<20m)"

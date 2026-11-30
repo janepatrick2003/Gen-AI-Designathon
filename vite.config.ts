@@ -2,9 +2,21 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command, mode}) => {
+  // All connection settings come from the root .env file (never committed) or the
+  // process environment. Nothing here falls back to a hard-coded host or port.
+  const env = loadEnv(mode, process.cwd(), '');
+  const backendUrl = (env.BACKEND_URL || '').replace(/\/+$/, '');
+  if (command === 'serve' && !backendUrl) {
+    throw new Error(
+      'BACKEND_URL is not set. Add it to the root .env file, e.g. BACKEND_URL=http://<backend-host>:<BACKEND_PORT>',
+    );
+  }
+  const frontendPort = env.FRONTEND_PORT ? Number(env.FRONTEND_PORT) : undefined;
+  const disableHmr = env.DISABLE_HMR === 'true';
+
   return {
     plugins: [
       react(),
@@ -34,22 +46,19 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
-      proxy: {
-        '/api': {
-          target: process.env.VITE_API_URL || 'http://127.0.0.1:8000',
-          changeOrigin: true,
-        },
-        '/ws': {
-          target: process.env.VITE_WS_URL || 'ws://127.0.0.1:8000',
-          ws: true,
-          changeOrigin: true,
-        },
-      },
+      host: env.FRONTEND_HOST || undefined,
+      port: frontendPort,
+      strictPort: frontendPort !== undefined,
+      // DISABLE_HMR=true turns off hot reload and file watching (useful while files are
+      // being edited by automated tools, to avoid flicker and CPU churn).
+      hmr: !disableHmr,
+      watch: disableHmr ? null : {},
+      proxy: backendUrl
+        ? {
+            '/api': {target: backendUrl, changeOrigin: true},
+            '/ws': {target: backendUrl.replace(/^http/, 'ws'), ws: true, changeOrigin: true},
+          }
+        : undefined,
     },
   };
 });

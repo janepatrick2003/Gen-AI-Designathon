@@ -1,5 +1,4 @@
 import json
-import os
 from typing import Any, cast
 
 from azure.core.credentials import TokenCredential
@@ -15,13 +14,8 @@ from azure.identity import (
 from azure.ai.projects import AIProjectClient
 from langchain_openai import ChatOpenAI
 
+from config import env, env_int, require
 from utils.langsmith_tracing import configure_langsmith
-
-PROJECT_ENDPOINT = os.getenv(
-    "AZURE_FOUNDRY_PROJECT_ENDPOINT",
-    "https://bfs-to-dev-foundry.services.ai.azure.com/api/projects/FinBot",
-)
-MODEL_DEPLOYMENT = os.getenv("AZURE_FOUNDRY_MODEL_DEPLOYMENT", "gpt-4.1")
 
 _project_client: AIProjectClient | None = None
 _llm: Any = None
@@ -34,13 +28,13 @@ def build_azure_credential() -> TokenCredential:
     and only fall back to Azure CLI after a longer timeout. This avoids the default
     Azure CLI credential timing out after 10 seconds in a hosted environment.
     """
-    tenant_id = os.getenv("AZURE_TENANT_ID", "").strip()
-    client_id = os.getenv("AZURE_CLIENT_ID", "").strip()
-    client_secret = os.getenv("AZURE_CLIENT_SECRET", "").strip()
+    tenant_id = env("AZURE_TENANT_ID")
+    client_id = env("AZURE_CLIENT_ID")
+    client_secret = env("AZURE_CLIENT_SECRET")
     if tenant_id and client_id and client_secret:
         return ClientSecretCredential(tenant_id, client_id, client_secret)
 
-    cli_timeout = int(os.getenv("AZURE_CLI_PROCESS_TIMEOUT_SECONDS", "30"))
+    cli_timeout = env_int("AZURE_CLI_PROCESS_TIMEOUT_SECONDS", 30)
     try:
         return ChainedTokenCredential(
             EnvironmentCredential(),
@@ -72,41 +66,46 @@ def get_openai_client() -> Any:
       AZURE_OPENAI_API_KEY when set, otherwise an Entra ID bearer token.
     """
     global _project_client, _direct_client
-    if _is_openai_v1_endpoint(PROJECT_ENDPOINT):
+    endpoint = require("AZURE_FOUNDRY_PROJECT_ENDPOINT", "Azure AI Foundry project or Azure OpenAI v1 endpoint URL")
+    if _is_openai_v1_endpoint(endpoint):
         if _direct_client is None:
             from openai import OpenAI
 
-            api_key = os.getenv("AZURE_OPENAI_API_KEY", "").strip()
+            api_key: Any = env("AZURE_OPENAI_API_KEY")
             if not api_key:
-                api_key = get_bearer_token_provider(
-                    build_azure_credential(), "https://cognitiveservices.azure.com/.default"
+                token_scope = require(
+                    "AZURE_OPENAI_TOKEN_SCOPE",
+                    "Entra ID token scope, needed when AZURE_OPENAI_API_KEY is not set",
                 )
-            _direct_client = OpenAI(base_url=PROJECT_ENDPOINT.rstrip("/"), api_key=api_key)
+                api_key = get_bearer_token_provider(build_azure_credential(), token_scope)
+            _direct_client = OpenAI(base_url=endpoint.rstrip("/"), api_key=api_key)
         return _direct_client
 
     if _project_client is None:
         credential = cast(TokenCredential, build_azure_credential())
         try:
             _project_client = AIProjectClient(
-                endpoint=PROJECT_ENDPOINT,
+                endpoint=endpoint,
                 credential=credential,
             )
         except Exception as exc:  # pragma: no cover - surfaced in runtime logs
             raise RuntimeError(
                 "Azure AI Foundry authentication is unavailable. Run 'az login' in this environment "
-                "or set AZURE_TENANT_ID, AZURE_CLIENT_ID, and AZURE_CLIENT_SECRET before starting the crawl."
+                "or set AZURE_TENANT_ID, AZURE_CLIENT_ID, and AZURE_CLIENT_SECRET in backend/.env."
             ) from exc
     return _project_client.get_openai_client()
 
 
 def get_azure_chat_openai() -> ChatOpenAI:
-    """Return the shared LangChain model backed by the FinBot Foundry client."""
+    """Return the shared LangChain chat model backed by the configured Azure client."""
     global _llm
     if _llm is None:
         configure_langsmith()
         _llm = ChatOpenAI(
-            model=MODEL_DEPLOYMENT,
-            api_key="foundry-managed-credential",
+            model=require("AZURE_FOUNDRY_MODEL_DEPLOYMENT", "Azure model deployment name"),
+            # Authentication happens in the injected client below; ChatOpenAI only needs a
+            # non-empty placeholder here, and it is never sent to the service.
+            api_key="unused-client-injected",
             client=get_openai_client().chat.completions,
             streaming=True,
             temperature=0,
@@ -127,7 +126,7 @@ def get_llm_provider_name() -> str:
 def generate_recovery_options_with_azure_llm(
     event_context: dict[str, Any],
 ) -> list[dict[str, Any]] | None:
-    """Invoke Azure OpenAI (gpt-4.1 via Azure AI Foundry) to synthesize recovery options.
+    """Invoke the configured Azure OpenAI deployment to synthesize recovery options.
 
     Returns parsed recovery option dictionaries, or None if Azure credentials are not
     currently authenticated in the local environment (allowing deterministic fallback).

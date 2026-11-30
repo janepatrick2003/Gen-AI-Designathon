@@ -3,9 +3,9 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs
 from xml.sax.saxutils import escape as xml_escape
@@ -16,7 +16,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import uvicorn
 
-load_dotenv()
+# Load backend/.env regardless of the working directory the server is started from.
+load_dotenv(Path(__file__).resolve().with_name(".env"))
+
+from config import env, env_list, require, require_int  # noqa: E402
 
 from database import (  # noqa: E402
     add_real_passenger_to_event,
@@ -57,14 +60,12 @@ seed_initial_db_if_empty()
 
 app = FastAPI(title="BackOnTrack API", version="2.0.0")
 
+# The Vite dev server proxies /api and /ws, so the browser normally talks same-origin and
+# needs no CORS. List extra origins (comma-separated) in CORS_ALLOWED_ORIGINS when the UI is
+# served from a different origin.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=env_list("CORS_ALLOWED_ORIGINS"),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -234,8 +235,8 @@ async def patch_work_order_status(
 
 
 def _verify_twilio_signature_if_enabled(request: Request, params: dict[str, str]) -> bool:
-    auth_token = os.getenv("TWILIO_AUTH_TOKEN", "").strip()
-    public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    auth_token = env("TWILIO_AUTH_TOKEN")
+    public_base = env("PUBLIC_BASE_URL").rstrip("/")
     sig = request.headers.get("X-Twilio-Signature", "").strip()
     if not auth_token or not public_base or not sig:
         return True
@@ -261,7 +262,7 @@ async def voice_twiml_outbound(call_id: str, request: Request) -> Response:
     if not _verify_twilio_signature_if_enabled(request, parsed_form):
         raise HTTPException(status_code=403, detail="Invalid signature")
 
-    public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    public_base = env("PUBLIC_BASE_URL").rstrip("/")
     gather_url = xml_escape(f"{public_base}/api/voice/twiml/gather/{call_id}")
     lang = xml_escape(call.get("language") or "en-US")
     prompt_text = xml_escape(call["spokenPrompt"])
@@ -605,7 +606,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
             elif action == "initiate_recovery_call":
                 event_id = str(payload.get("eventId", "")).strip()
                 raw_phone = str(payload.get("phoneNumber", "")).strip()
-                country_code = str(payload.get("countryCode", "")).strip() or os.getenv("DEFAULT_PHONE_COUNTRY_CODE", "+91")
+                country_code = str(payload.get("countryCode", "")).strip() or env("DEFAULT_PHONE_COUNTRY_CODE")
                 language = str(payload.get("language", "en-US")).strip()[:16]
                 pnr_hint = str(payload.get("pnr", "")).strip()[:10]
                 pax_name_hint = str(payload.get("passengerName", "")).strip()[:80]
@@ -655,7 +656,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     "message": f"Dialing {normalized_phone} for {pax_name} ({pnr}) and preparing TTS alternatives...",
                 })
 
-                public_base = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+                public_base = env("PUBLIC_BASE_URL").rstrip("/")
                 twiml_url = f"{public_base}/api/voice/twiml/outbound/{call_id}" if public_base else None
                 status_cb = f"{public_base}/api/voice/twiml/status/{call_id}" if public_base else None
 
@@ -795,7 +796,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
 
 
 if __name__ == "__main__":
-    host = os.getenv("BACKEND_HOST", "0.0.0.0")
-    port = int(os.getenv("BACKEND_PORT", "8000"))
+    host = require("BACKEND_HOST", "interface the API server binds to")
+    port = require_int("BACKEND_PORT", "port the API server listens on")
     print(f"Starting BackOnTrack Operations Backend on http://{host}:{port}")
     uvicorn.run("main:app", host=host, port=port, reload=False)

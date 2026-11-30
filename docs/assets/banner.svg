@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="title desc">
+  <title id="title">BackOnTrack</title>
+  <desc id="desc">BackOnTrack — Disruption happens. We keep you moving. Multi-agent air and rail disruption recovery.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7FAFF"/>
+      <stop offset="0.55" stop-color="#EEF4FD"/>
+      <stop offset="1" stop-color="#E2ECF9"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1D86FF"/>
+      <stop offset="1" stop-color="#3C2CDA"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.12" cy="0" r="0.6">
+      <stop offset="0" stop-color="#3C2CDA" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#3C2CDA" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.9" cy="0.1" r="0.55">
+      <stop offset="0" stop-color="#1D86FF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#1D86FF" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#1D86FF" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#grid)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#glowA)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#glowB)"/>
+
+  <!-- Recovery route: a disrupted path that re-joins the main track -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M760 236 C 860 236, 900 236, 960 236 S 1100 236, 1220 236" stroke="#A9BAD4" stroke-width="3" stroke-dasharray="2 10"/>
+    <path d="M760 236 C 840 236, 860 150, 940 150 S 1060 150, 1100 196 S 1160 236, 1220 236" stroke="url(#brand)" stroke-width="5"/>
+    <circle cx="760" cy="236" r="9" fill="#FFFFFF" stroke="#1D86FF" stroke-width="4"/>
+    <circle cx="1220" cy="236" r="9" fill="#FFFFFF" stroke="#3C2CDA" stroke-width="4"/>
+    <g transform="translate(960 236)">
+      <circle r="15" fill="#FDECEC" stroke="#DA2D2C" stroke-width="2.5"/>
+      <path d="M-5 -5 L5 5 M5 -5 L-5 5" stroke="#DA2D2C" stroke-width="3"/>
+    </g>
+  </g>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#4F5E7D">
+    <text x="760" y="272" text-anchor="middle">Detect</text>
+    <text x="960" y="272" text-anchor="middle" fill="#D12F2E">Disruption</text>
+    <text x="940" y="132" text-anchor="middle" fill="#1A6AD0">Recover</text>
+    <text x="1220" y="272" text-anchor="middle">Notify</text>
+  </g>
+
+  <!-- Logo badge -->
+  <g transform="translate(72 92)">
+    <rect width="88" height="88" rx="22" fill="url(#brand)"/>
+    <rect width="88" height="88" rx="22" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+    <g fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" transform="translate(44 44)">
+      <path d="M-20 -4 A 20 20 0 0 1 16 -12"/>
+      <path d="M16 -24 L16 -12 L4 -12"/>
+      <path d="M20 4 A 20 20 0 0 1 -16 12"/>
+      <path d="M-16 24 L-16 12 L-4 12"/>
+    </g>
+  </g>
+
+  <!-- Wordmark and tagline -->
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="184" y="150" font-size="64" font-weight="800" fill="#0E1730" letter-spacing="-1.5">Back<tspan fill="#1D86FF">On</tspan>Track</text>
+    <text x="186" y="192" font-size="24" font-weight="500" fill="#3A4867">Disruption happens. We keep you moving.</text>
+    <text x="186" y="244" font-size="16" font-weight="600" fill="#6A7A98" letter-spacing="1.5">MULTI-AGENT AIR &amp; RAIL DISRUPTION RECOVERY</text>
+  </g>
+</svg>
