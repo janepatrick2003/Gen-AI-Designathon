@@ -9,7 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { FeedEvent, VoiceRebookSession } from '../types/operations';
+import type { FeedEvent, VoiceNotice, VoiceRebookSession } from '../types/operations';
 import { HoloCard3D } from './HoloCard3D';
 
 interface VoiceRebookingViewProps {
@@ -22,6 +22,9 @@ interface VoiceRebookingViewProps {
     pnr: string;
   }) => void;
   isProcessing: boolean;
+  /** Result or error of this console's latest request for this incident. */
+  notice: VoiceNotice | null;
+  onDismissNotice: () => void;
   streamConnected: boolean;
 }
 
@@ -29,7 +32,7 @@ const LOCALE_OPTIONS = [
   { code: 'en-US', label: 'English (US)', sample: 'Please rebook my missed connection onto the next available flight or rail transfer.' },
   { code: 'es-ES', label: 'Español (ES)', sample: 'Necesito cambiar mi vuelo perdido al próximo vuelo disponible o al tren expreso.' },
   { code: 'fr-FR', label: 'Français (FR)', sample: 'Bonjour, veuillez réacheminer ma réservation sur le prochain train ou vol protégé.' },
-  { code: 'de-DE', label: 'Deutsch (DE)', sample: 'Bitte buchen Sie meinen verpassten Anschluss auf die nächste Verbindung um.' },
+  { code: 'de-DE', label: 'Deutsch (DE)', sample: 'Bitte buchen Sie meinen verpassten Anschluss auf den nächsten Flug oder Zug um.' },
   { code: 'ja-JP', label: '日本語 (JP)', sample: '乗り遅れた便を次の優先便または特急列車に振り替えてください。' },
   { code: 'hi-IN', label: 'हिन्दी (IN)', sample: 'कृपया मेरी छूटी हुई कनेक्टिंग फ्लाइट को अगली उपलब्ध ट्रेन या फ्लाइट में रीबुक करें।' },
   { code: 'zh-CN', label: '中文 (CN)', sample: '请帮我把错过的航班改签到下一班联运航班或高铁。' },
@@ -50,6 +53,8 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
   event,
   onRunVoiceRebook,
   isProcessing,
+  notice,
+  onDismissNotice,
   streamConnected,
 }) => {
   const [channel, setChannel] = useState<'Kiosk' | 'Phone'>('Kiosk');
@@ -63,9 +68,18 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
   const [autoSpeak, setAutoSpeak] = useState<boolean>(true);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  const lastSpokenSessionIdRef = useRef<string | null>(null);
-
   const sessions: VoiceRebookSession[] = event.voiceSessions ?? [];
+  // Start from the newest session already on screen so opening the tab (or switching incident)
+  // does not read out an old reply; only replies that arrive while the view is open are spoken.
+  const lastSpokenSessionIdRef = useRef<string | null>(sessions[0]?.id ?? null);
+
+  // Keep the selected PNR on this incident's manifest (e.g. if the manifest changes underneath).
+  useEffect(() => {
+    const onManifest = event.impactedPassengers.some((p) => p.pnr === selectedPnr);
+    if (!onManifest) {
+      setSelectedPnr(event.impactedPassengers[0]?.pnr ?? '');
+    }
+  }, [event.impactedPassengers, selectedPnr]);
 
   const speakReply = (text: string, langCode: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) {
@@ -79,10 +93,12 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
   };
 
   useEffect(() => {
-    if (!autoSpeak || sessions.length === 0) return;
+    if (sessions.length === 0) return;
     const newest = sessions[0];
-    if (newest.id !== lastSpokenSessionIdRef.current) {
-      lastSpokenSessionIdRef.current = newest.id;
+    if (newest.id === lastSpokenSessionIdRef.current) return;
+    // Mark it as handled even when muted, so unmuting later does not replay an old reply.
+    lastSpokenSessionIdRef.current = newest.id;
+    if (autoSpeak) {
       speakReply(newest.replyText, newest.language || language);
     }
   }, [sessions, autoSpeak, language]);
@@ -96,7 +112,21 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
     };
   }, []);
 
+  const stopListening = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.onend = null;
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+  };
+
   const handleLanguageChange = (nextLang: string) => {
+    // A running recognizer keeps transcribing in the old language; stop it first.
+    if (isListening) {
+      stopListening();
+      setMicStatus('Microphone stopped because the language changed. Tap Speak again.');
+    }
     setLanguage(nextLang);
     const match = LOCALE_OPTIONS.find((l) => l.code === nextLang);
     if (match) {
@@ -106,8 +136,8 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
 
   const toggleMicrophone = () => {
     if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
+      stopListening();
+      setMicStatus('Stopped listening. Review the request below, then submit.');
       return;
     }
 
@@ -144,7 +174,12 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
       };
 
       rec.onend = () => {
+        // Recognition ends on its own after a pause; clear the stale "Listening..." status.
+        recognitionRef.current = null;
         setIsListening(false);
+        setMicStatus((curr) =>
+          curr && curr.startsWith('Listening') ? 'Captured. Review the request below, then submit.' : curr
+        );
       };
 
       recognitionRef.current = rec;
@@ -160,6 +195,8 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!transcript.trim() || !streamConnected || isProcessing) return;
+    if (event.impactedPassengers.length > 0 && !selectedPnr) return;
+    if (isListening) stopListening();
     onRunVoiceRebook({
       eventId: event.id,
       channel,
@@ -299,6 +336,27 @@ export const VoiceRebookingView: React.FC<VoiceRebookingViewProps> = ({
             />
             {micStatus && <div className="text-xs text-sky-300">{micStatus}</div>}
           </div>
+
+          {notice && (
+            <div
+              role={notice.kind === 'error' ? 'alert' : 'status'}
+              className={`flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-xs ${
+                notice.kind === 'error'
+                  ? 'border-rose-400/40 bg-rose-500/10 text-rose-300'
+                  : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+              }`}
+            >
+              <span>{notice.text}</span>
+              <button
+                type="button"
+                onClick={onDismissNotice}
+                className="shrink-0 text-slate-400 hover:text-slate-50"
+                aria-label="Dismiss message"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           <div className="pt-2 flex items-center justify-between gap-4 border-t border-slate-50/10">
             <span className="text-xs text-slate-400">

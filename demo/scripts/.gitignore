@@ -10,3 +10,10 @@ pill.png
 fail_*.png
 *.mp4
 *.srt
+# v2 recording outputs
+frames_v2/
+audio_v2/
+timeline_v2.json
+concat_v2.txt
+chapters_v2.ffmeta
+chapters_v2.json

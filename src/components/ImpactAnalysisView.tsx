@@ -21,9 +21,10 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
 
   const [showAddForm, setShowAddForm] = useState(false);
+  const [paxError, setPaxError] = useState<string | null>(null);
   const [paxName, setPaxName] = useState('');
   const [paxPnr, setPaxPnr] = useState('');
-  const [paxChannel, setPaxChannel] = useState<'Email' | 'SMS' | 'Push'>('Email');
+  const [paxChannel, setPaxChannel] = useState<'Email' | 'SMS' | 'WhatsApp' | 'Push'>('Email');
   const [paxContact, setPaxContact] = useState('');
   const [paxServiceCode, setPaxServiceCode] = useState(
     event.impactedServices[0]?.code ?? 'MD 418'
@@ -107,6 +108,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
 
     const matchedSrv = event.impactedServices.find((s) => s.code === paxServiceCode);
     setPaxSaving(true);
+    setPaxError(null);
     try {
       await onAddRealPassenger({
         name: paxName.trim(),
@@ -122,6 +124,9 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
       setPaxPnr('');
       setPaxContact('');
       setShowAddForm(false);
+    } catch (err) {
+      // Previously the form cleared and closed even when the server rejected the traveler.
+      setPaxError(err instanceof Error ? err.message : 'Could not save the traveler.');
     } finally {
       setPaxSaving(false);
     }
@@ -309,11 +314,12 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
               </select>
               <select
                 value={paxChannel}
-                onChange={(e) => setPaxChannel(e.target.value as 'Email' | 'SMS' | 'Push')}
+                onChange={(e) => setPaxChannel(e.target.value as 'Email' | 'SMS' | 'WhatsApp' | 'Push')}
                 className="px-3 py-1.5 text-xs bg-white/40 border border-slate-50/15 rounded-md text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 <option value="Email" className="bg-slate-900">Email Notification</option>
                 <option value="SMS" className="bg-slate-900">SMS Alert</option>
+                <option value="WhatsApp" className="bg-slate-900">WhatsApp Message</option>
                 <option value="Push" className="bg-slate-900">Mobile Push Alert</option>
               </select>
               <input
@@ -324,7 +330,7 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                 placeholder={
                   paxChannel === 'Email'
                     ? 'traveler@domain.com'
-                    : paxChannel === 'SMS'
+                    : paxChannel === 'SMS' || paxChannel === 'WhatsApp'
                     ? '+15551234567'
                     : 'device-token-id'
                 }
@@ -338,6 +344,11 @@ export const ImpactAnalysisView: React.FC<ImpactAnalysisViewProps> = ({
                 {paxSaving ? 'Saving...' : 'Save Real Contact'}
               </button>
             </div>
+            {paxError && (
+              <div role="alert" className="text-xs text-rose-400">
+                {paxError}
+              </div>
+            )}
           </form>
         )}
 

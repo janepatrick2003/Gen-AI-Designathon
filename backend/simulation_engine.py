@@ -78,7 +78,7 @@ ROSTER_SAMPLES = [
     {"name": "Marcus Vance", "tier": "Priority", "channel": "Push", "contact": "roster-sim://push-2", "isRealUser": False, "assist": "Wheelchair (WCHR)"},
     {"name": "Priya Nair", "tier": "Executive", "channel": "Email", "contact": "roster-sim://email-3", "isRealUser": False, "assist": None},
     {"name": "David Morales", "tier": "Standard", "channel": "Email", "contact": "roster-sim://email-4", "isRealUser": False, "assist": None},
-    {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "SMS", "contact": "roster-sim://sms-5", "isRealUser": False, "assist": None},
+    {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "WhatsApp", "contact": "roster-sim://whatsapp-5", "isRealUser": False, "assist": None},
     {"name": "Kenji Takahashi", "tier": "Executive", "channel": "Push", "contact": "roster-sim://push-6", "isRealUser": False, "assist": None},
 ]
 

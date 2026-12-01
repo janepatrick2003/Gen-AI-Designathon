@@ -22,11 +22,52 @@ import type {
   StationState,
   VisionCrowdScan,
   VoiceCallRecord,
+  VoiceNotice,
   VoiceRebookSession,
   WeatherTelemetryParams,
   WorkOrderRecord,
   WorkflowStage,
 } from './types/operations';
+
+/** FastAPI errors carry {detail: string | validation list}; turn either into a readable message. */
+async function readApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === 'string') return body.detail;
+    if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+      const d = body.detail[0];
+      return `${fallback} ${Array.isArray(d.loc) ? d.loc[d.loc.length - 1] + ': ' : ''}${d.msg}`;
+    }
+  } catch {
+    // not JSON
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+type AgentFeature = 'disruption' | 'dispatch' | 'vision' | 'work_order' | 'voice_call';
+type AgentNotice = VoiceNotice;
+
+const AGENT_LABELS: Record<AgentFeature, string> = {
+  disruption: 'Disruption pipeline',
+  dispatch: 'Approval dispatch',
+  vision: 'Vision crowd scan',
+  work_order: 'Work-order agent',
+  voice_call: 'Recovery call agent',
+};
+const NO_PENDING: Record<AgentFeature, boolean> = {
+  disruption: false,
+  dispatch: false,
+  vision: false,
+  work_order: false,
+  voice_call: false,
+};
+const NO_REQUESTS: Record<AgentFeature, string | null> = {
+  disruption: null,
+  dispatch: null,
+  vision: null,
+  work_order: null,
+  voice_call: null,
+};
 
 const DEFAULT_PARAMS: WeatherTelemetryParams = {
   hubCode: 'DEN',
@@ -48,14 +89,80 @@ export default function App() {
   const [activeStage, setActiveStage] = useState<WorkflowStage>('feed');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
-  const [isBonusAgentRunning, setIsBonusAgentRunning] = useState<boolean>(false);
+  // One tracker for every agent action. Each request carries a requestId that the backend echoes
+  // on its result or error, so a console only finishes its own request (results are broadcast to
+  // every tab, and phone-call callbacks arrive at any time). Replaces a single shared busy flag
+  // that any completion anywhere cleared, which re-enabled buttons mid-request.
+  const [agentPending, setAgentPending] = useState<Record<AgentFeature, boolean>>(NO_PENDING);
+  const agentRequestRef = useRef<Record<AgentFeature, string | null>>({ ...NO_REQUESTS });
+  const agentTimerRef = useRef<Partial<Record<AgentFeature, number>>>({});
+  const [agentNotice, setAgentNotice] = useState<AgentNotice | null>(null);
+  const isSimulating = agentPending.disruption;
   const [simulationNotice, setSimulationNotice] = useState<string | null>(null);
 
   const [streamConnected, setStreamConnected] = useState<boolean>(false);
   const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
   const [agentEntries, setAgentEntries] = useState<AgentStreamEntry[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
+
+  // Voice rebooking tracks its own in-flight request (by requestId) instead of the shared
+  // shared busy flag, which other tabs, phone-call completions and other agents also
+  // clear: that let the button re-enable mid-request and caused duplicate rebookings.
+  const [voiceRebookPending, setVoiceRebookPending] = useState<boolean>(false);
+  const [voiceNotice, setVoiceNotice] = useState<VoiceNotice | null>(null);
+  const voiceRequestRef = useRef<string | null>(null);
+  const voiceTimeoutRef = useRef<number | null>(null);
+  const voiceRequestEventRef = useRef<string | null>(null);
+
+  const finishAgentRequest = useCallback(
+    (feature: AgentFeature, requestId?: string | null, notice?: AgentNotice | null) => {
+      const current = agentRequestRef.current[feature];
+      if (!current || (requestId && requestId !== current)) return false;
+      agentRequestRef.current[feature] = null;
+      const timer = agentTimerRef.current[feature];
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        delete agentTimerRef.current[feature];
+      }
+      setAgentPending((prev) => ({ ...prev, [feature]: false }));
+      if (notice) setAgentNotice(notice);
+      return true;
+    },
+    []
+  );
+
+  const startAgentRequest = useCallback(
+    (feature: AgentFeature, timeoutMs: number): string | null => {
+      if (agentRequestRef.current[feature]) return null; // already in flight: ignore double submit
+      const requestId =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `${feature}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      agentRequestRef.current[feature] = requestId;
+      setAgentPending((prev) => ({ ...prev, [feature]: true }));
+      setAgentNotice(null);
+      agentTimerRef.current[feature] = window.setTimeout(() => {
+        finishAgentRequest(feature, requestId, {
+          kind: 'error',
+          text: `${AGENT_LABELS[feature]} did not respond in time. Check the result before retrying.`,
+        });
+      }, timeoutMs);
+      return requestId;
+    },
+    [finishAgentRequest]
+  );
+
+  const finishVoiceRequest = useCallback((notice: VoiceNotice | null) => {
+    const eventId = voiceRequestEventRef.current ?? undefined;
+    voiceRequestRef.current = null;
+    voiceRequestEventRef.current = null;
+    if (voiceTimeoutRef.current !== null) {
+      window.clearTimeout(voiceTimeoutRef.current);
+      voiceTimeoutRef.current = null;
+    }
+    setVoiceRebookPending(false);
+    setVoiceNotice(notice ? { ...notice, eventId: notice.eventId ?? eventId } : null);
+  }, []);
 
   const fetchInitialState = useCallback(async () => {
     try {
@@ -160,21 +267,24 @@ export default function App() {
               )
             );
           } else if (data.type === 'graph:nominal') {
-            setIsSimulating(false);
+            finishAgentRequest('disruption', data.requestId);
             if (data.station) setStationParams(data.station);
             setSimulationNotice(data.message ?? 'Parameters within nominal limits.');
           } else if (data.type === 'graph:disruption_ready' && data.event) {
-            setIsSimulating(false);
             if (data.station) setStationParams(data.station);
             const newEvt = data.event as FeedEvent;
             setEvents((prev) => [
               newEvt,
               ...prev.filter((existing) => existing.id !== newEvt.id),
             ]);
-            setSelectedEventId(newEvt.id);
-            setSimulationNotice(
-              `Autonomous disruption assessment ${newEvt.id} verified and active.`
-            );
+            // Only jump to the new incident if this console asked for it; another tab's simulation
+            // used to switch everyone's selected incident mid-task.
+            if (finishAgentRequest('disruption', data.requestId)) {
+              setSelectedEventId(newEvt.id);
+              setSimulationNotice(
+                `Autonomous disruption assessment ${newEvt.id} verified and active.`
+              );
+            }
           } else if (data.type === 'notification:dispatched' && data.notification) {
             const notif = data.notification as FeedEvent['notifications'][number];
             setEvents((prev) =>
@@ -190,6 +300,9 @@ export default function App() {
               })
             );
           } else if (data.type === 'dispatch:completed') {
+            finishAgentRequest('dispatch', data.requestId, data.requestId === agentRequestRef.current.dispatch
+              ? { kind: 'success', text: `Plan approved and notifications dispatched for ${data.eventId}.`, eventId: data.eventId }
+              : null);
             setEvents((prev) =>
               prev.map((evt) =>
                 evt.id === data.eventId
@@ -222,16 +335,20 @@ export default function App() {
                       ...evt,
                       lifecycle: data.lifecycle,
                       selectedOptionId:
-                        data.selectedOptionId !== undefined
-                          ? data.selectedOptionId
-                          : evt.selectedOptionId,
+                        data.selectedOptionId != null ? data.selectedOptionId : evt.selectedOptionId,
                     }
                   : evt
               )
             );
           } else if (data.type === 'voice:rebook_completed' && data.session) {
-            setIsBonusAgentRunning(false);
+            if (data.callRequestId) finishAgentRequest('voice_call', data.callRequestId);
             const sess = data.session as VoiceRebookSession;
+            if (data.requestId && data.requestId === voiceRequestRef.current) {
+              finishVoiceRequest({
+                kind: 'success',
+                text: `Rebooked ${sess.passengerName} (${sess.pnr}) onto ${sess.rebookedService}.`,
+              });
+            }
             setEvents((prev) =>
               prev.map((evt) => {
                 if (evt.id !== data.eventId) return evt;
@@ -247,7 +364,7 @@ export default function App() {
               })
             );
           } else if (data.type === 'vision:scan_completed' && data.scan) {
-            setIsBonusAgentRunning(false);
+            finishAgentRequest('vision', data.requestId);
             const scan = data.scan as VisionCrowdScan;
             setEvents((prev) =>
               prev.map((evt) => {
@@ -261,7 +378,7 @@ export default function App() {
               })
             );
           } else if (data.type === 'work_order:created' && data.workOrder) {
-            setIsBonusAgentRunning(false);
+            finishAgentRequest('work_order', data.requestId);
             const wo = data.workOrder as WorkOrderRecord;
             setEvents((prev) =>
               prev.map((evt) => {
@@ -286,7 +403,7 @@ export default function App() {
               })
             );
           } else if (data.type === 'voice_call:started' && data.call) {
-            setIsBonusAgentRunning(false);
+            finishAgentRequest('voice_call', data.requestId);
             const call = data.call as VoiceCallRecord;
             setEvents((prev) =>
               prev.map((evt) => {
@@ -299,7 +416,7 @@ export default function App() {
               })
             );
           } else if (data.type === 'voice_call:updated' && data.call) {
-            setIsBonusAgentRunning(false);
+            // Status callbacks (ringing, completed, awaiting choice) do not finish a request.
             const call = data.call as VoiceCallRecord;
             setEvents((prev) =>
               prev.map((evt) => {
@@ -325,9 +442,22 @@ export default function App() {
               })
             );
           } else if (data.type === 'graph:error') {
-            setIsSimulating(false);
-            setIsBonusAgentRunning(false);
-            setSimulationNotice(data.message ?? 'Autonomous pipeline execution notice');
+            if (data.scope === 'voice_rebook') {
+              // Shown on the Voice Rebooking screen; the feed notice is not visible there.
+              if (!data.requestId || data.requestId === voiceRequestRef.current) {
+                finishVoiceRequest({ kind: 'error', text: data.message ?? 'Voice rebooking failed.' });
+              }
+            } else if (data.scope && data.scope in AGENT_LABELS) {
+              const feature = data.scope as AgentFeature;
+              const text = data.message ?? `${AGENT_LABELS[feature]} failed.`;
+              // Errors used to be shown only on the Feed screen, invisible from every other screen.
+              const mine = finishAgentRequest(feature, data.requestId, { kind: 'error', text, eventId: data.eventId });
+              if (!mine && !data.requestId) setAgentNotice({ kind: 'error', text, eventId: data.eventId });
+              if (feature === 'disruption') setSimulationNotice(text);
+            } else {
+              setSimulationNotice(data.message ?? 'Autonomous pipeline execution notice');
+              setAgentNotice({ kind: 'error', text: data.message ?? 'Autonomous pipeline execution notice' });
+            }
           }
         } catch {
           // Ignore malformed frame
@@ -343,11 +473,23 @@ export default function App() {
 
       ws.onclose = () => {
         setStreamConnected(false);
+        (Object.keys(AGENT_LABELS) as AgentFeature[]).forEach((feature) => {
+          finishAgentRequest(feature, null, {
+            kind: 'error',
+            text: `Connection dropped while ${AGENT_LABELS[feature].toLowerCase()} was running. Check the result after it reconnects.`,
+          });
+        });
+        if (voiceRequestRef.current) {
+          finishVoiceRequest({
+            kind: 'error',
+            text: 'Connection to the operations service dropped before the rebooking finished. Check the log after it reconnects before submitting again.',
+          });
+        }
       };
     } catch {
       setStreamConnected(false);
     }
-  }, []);
+  }, [finishVoiceRequest, finishAgentRequest]);
 
   useEffect(() => {
     if (appView !== 'console') return;
@@ -386,12 +528,14 @@ export default function App() {
       );
       return;
     }
-    setIsSimulating(true);
+    const requestId = startAgentRequest('disruption', 180000);
+    if (!requestId) return;
     setSimulationNotice(null);
     setAgentEntries([]);
     wsRef.current.send(
       JSON.stringify({
         action: 'run_disruption_graph',
+        requestId,
         source,
         params,
       })
@@ -413,7 +557,9 @@ export default function App() {
         body: JSON.stringify(payload),
       }
     );
-    if (!res.ok) return;
+    if (!res.ok) {
+      throw new Error(await readApiError(res, 'Could not save the traveler.'));
+    }
     const data = (await res.json()) as {
       passenger: FeedEvent['impactedPassengers'][number];
     };
@@ -431,6 +577,14 @@ export default function App() {
 
   const handleSelectOption = async (optionId: string) => {
     if (!selectedEvent) return;
+    if (selectedEvent.approvalRecord) {
+      setAgentNotice({
+        kind: 'error',
+        text: `${selectedEvent.id} is already approved (${selectedEvent.approvalRecord.optionTitle}); travelers were notified, so the plan can no longer change.`,
+        eventId: selectedEvent.id,
+      });
+      return;
+    }
     const nextLifecycle =
       selectedEvent.lifecycle === 'Detected' || selectedEvent.lifecycle === 'Under Review'
         ? 'Plan Selected'
@@ -475,9 +629,12 @@ export default function App() {
   const handleApprovePlan = async (record: ApprovalRecord) => {
     if (!selectedEvent) return;
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      const requestId = startAgentRequest('dispatch', 180000);
+      if (!requestId) return;
       wsRef.current.send(
         JSON.stringify({
           action: 'run_dispatch_graph',
+          requestId,
           approval: record,
         })
       );
@@ -492,7 +649,10 @@ export default function App() {
         body: JSON.stringify(record),
       }
     );
-    if (!res.ok) return;
+    if (!res.ok) {
+      setAgentNotice({ kind: 'error', text: await readApiError(res, 'Approval failed.'), eventId: selectedEvent.id });
+      return;
+    }
     const data = (await res.json()) as {
       notifications: FeedEvent['notifications'];
     };
@@ -516,7 +676,10 @@ export default function App() {
       `/api/notifications/${encodeURIComponent(notificationId)}/resend`,
       { method: 'POST' }
     );
-    if (!res.ok) return;
+    if (!res.ok) {
+      setAgentNotice({ kind: 'error', text: await readApiError(res, 'Retry failed.'), eventId: selectedEvent.id });
+      return;
+    }
     const data = (await res.json()) as {
       notification: FeedEvent['notifications'][number];
     };
@@ -542,11 +705,30 @@ export default function App() {
     pnr: string;
   }) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    setIsBonusAgentRunning(true);
+    // Ref check (not state) so a fast double-click or Enter+click cannot send twice before
+    // React re-renders the disabled button.
+    if (voiceRequestRef.current) return;
+    const requestId =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    voiceRequestRef.current = requestId;
+    voiceRequestEventRef.current = payload.eventId;
+    setVoiceRebookPending(true);
+    setVoiceNotice(null);
     setAgentEntries([]);
+    voiceTimeoutRef.current = window.setTimeout(() => {
+      if (voiceRequestRef.current === requestId) {
+        finishVoiceRequest({
+          kind: 'error',
+          text: 'No response from the rebooking agent after 60 seconds. Check the log before submitting again.',
+        });
+      }
+    }, 60000);
     wsRef.current.send(
       JSON.stringify({
         action: 'run_voice_rebook_graph',
+        requestId,
         ...payload,
       })
     );
@@ -558,11 +740,13 @@ export default function App() {
     imageDataUrl: string;
   }) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    setIsBonusAgentRunning(true);
+    const requestId = startAgentRequest('vision', 90000);
+    if (!requestId) return;
     setAgentEntries([]);
     wsRef.current.send(
       JSON.stringify({
         action: 'run_vision_crowd_graph',
+        requestId,
         ...payload,
       })
     );
@@ -570,11 +754,13 @@ export default function App() {
 
   const handleGenerateWorkOrder = (eventId: string, subsystemFocus: string) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    setIsBonusAgentRunning(true);
+    const requestId = startAgentRequest('work_order', 120000);
+    if (!requestId) return;
     setAgentEntries([]);
     wsRef.current.send(
       JSON.stringify({
         action: 'run_work_order_graph',
+        requestId,
         eventId,
         subsystemFocus,
       })
@@ -590,11 +776,13 @@ export default function App() {
     passengerName: string;
   }) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    setIsBonusAgentRunning(true);
+    const requestId = startAgentRequest('voice_call', 60000);
+    if (!requestId) return;
     setAgentEntries([]);
     wsRef.current.send(
       JSON.stringify({
         action: 'initiate_recovery_call',
+        requestId,
         ...payload,
       })
     );
@@ -606,10 +794,12 @@ export default function App() {
     digits?: string;
   }) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    setIsBonusAgentRunning(true);
+    const requestId = startAgentRequest('voice_call', 90000);
+    if (!requestId) return;
     wsRef.current.send(
       JSON.stringify({
         action: 'complete_recovery_call_speech',
+        requestId,
         ...payload,
       })
     );
@@ -624,7 +814,10 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      setAgentNotice({ kind: 'error', text: await readApiError(res, 'Could not update the work order.') });
+      return;
+    }
     const data = (await res.json()) as { workOrder: WorkOrderRecord };
     setEvents((prev) =>
       prev.map((evt) =>
@@ -730,6 +923,29 @@ export default function App() {
             }}
           />
 
+          {/* Results and errors of agent actions, visible on every screen (they used to appear
+              only on the Feed screen). Notices tied to another incident are hidden. */}
+          {agentNotice && (!agentNotice.eventId || agentNotice.eventId === selectedEvent?.id) && (
+            <div
+              role={agentNotice.kind === 'error' ? 'alert' : 'status'}
+              className={`flex items-start justify-between gap-3 rounded-md border px-4 py-2.5 text-xs ${
+                agentNotice.kind === 'error'
+                  ? 'border-rose-400/40 bg-rose-500/10 text-rose-300'
+                  : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+              }`}
+            >
+              <span>{agentNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setAgentNotice(null)}
+                className="shrink-0 text-slate-400 hover:text-slate-50"
+                aria-label="Dismiss message"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {activeStage === 'feed' && (
             <FeedDetectionView
               events={events}
@@ -746,6 +962,7 @@ export default function App() {
 
           {activeStage === 'impact' && selectedEvent && (
             <ImpactAnalysisView
+              key={selectedEvent.id}
               event={selectedEvent}
               onAddRealPassenger={handleAddRealPassenger}
               onProceedToRecovery={() => setActiveStage('recovery')}
@@ -754,6 +971,7 @@ export default function App() {
 
           {activeStage === 'recovery' && selectedEvent && (
             <RecoveryOptionsView
+              key={selectedEvent.id}
               event={selectedEvent}
               selectedOptionId={selectedEvent.selectedOptionId}
               onSelectOption={handleSelectOption}
@@ -763,6 +981,7 @@ export default function App() {
 
           {activeStage === 'approval' && selectedEvent && (
             <ApprovalAndNotifyView
+              key={selectedEvent.id}
               event={selectedEvent}
               selectedOption={selectedOption}
               approvalRecord={selectedEvent.approvalRecord}
@@ -771,7 +990,8 @@ export default function App() {
               onResendNotification={handleResendNotification}
               onInitiateRecoveryCall={handleInitiateRecoveryCall}
               onCompleteRecoveryCallSpeech={handleCompleteRecoveryCallSpeech}
-              isCallProcessing={isBonusAgentRunning}
+              isCallProcessing={agentPending.voice_call}
+              isDispatching={agentPending.dispatch}
               streamConnected={streamConnected}
               onBackToOptions={() => setActiveStage('recovery')}
             />
@@ -779,28 +999,35 @@ export default function App() {
 
           {activeStage === 'voice' && selectedEvent && (
             <VoiceRebookingView
+              // Remount per incident so the selected PNR, transcript and mic state never carry
+              // over from another incident's manifest.
+              key={selectedEvent.id}
               event={selectedEvent}
               onRunVoiceRebook={handleRunVoiceRebook}
-              isProcessing={isBonusAgentRunning}
+              isProcessing={voiceRebookPending}
+              notice={voiceNotice?.eventId === selectedEvent.id ? voiceNotice : null}
+              onDismissNotice={() => setVoiceNotice(null)}
               streamConnected={streamConnected}
             />
           )}
 
           {activeStage === 'vision' && selectedEvent && (
             <VisionCrowdView
+              key={selectedEvent.id}
               event={selectedEvent}
               onRunVisionScan={handleRunVisionScan}
-              isScanning={isBonusAgentRunning}
+              isScanning={agentPending.vision}
               streamConnected={streamConnected}
             />
           )}
 
           {activeStage === 'work_orders' && selectedEvent && (
             <WorkOrdersView
+              key={selectedEvent.id}
               event={selectedEvent}
               onGenerateWorkOrder={handleGenerateWorkOrder}
               onUpdateWorkOrderStatus={handleUpdateWorkOrderStatus}
-              isGenerating={isBonusAgentRunning}
+              isGenerating={agentPending.work_order}
               streamConnected={streamConnected}
             />
           )}

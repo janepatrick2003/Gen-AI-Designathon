@@ -1,3 +1,4 @@
+import json
 import smtplib
 from email.message import EmailMessage
 from typing import Any
@@ -49,17 +50,38 @@ def build_recovery_alternatives(
     """Build concrete spoken recovery alternatives from the event options & impacted services."""
     options = event.get("recoveryOptions", [])
     services = event.get("impactedServices", [])
-    first_flight = next((s for s in services if s.get("mode") == "Flight"), None)
-    first_rail = next((s for s in services if s.get("mode") == "Rail"), None)
+    flights = [s["code"] for s in services if s.get("mode") == "Flight"]
+    rails = [s["code"] for s in services if s.get("mode") == "Rail"]
+
+    # Each spoken alternative must name a different service, otherwise "Alternative 1" and
+    # "Alternative 3" sound identical and the traveler's choice cannot change the outcome.
+    # Alternative 1 = first flight, 2 = first rail (intermodal), 3 = next unused service.
+    preferred = [
+        (flights or rails)[:1],
+        (rails or flights)[:1],
+        [c for c in flights[1:] + rails[1:] + flights[:1] + rails[:1]],
+    ]
+    used: set[str] = set()
+    # Fewer services than alternatives: distinct fallback routings, never the same name twice.
+    fallback_routes = ["Partner Interline via", "Reserve Charter via", "Next-Day Protected"]
+
+    def _service_for(idx: int) -> str:
+        for code in preferred[min(idx, 2)] + [s["code"] for s in services]:
+            if code not in used:
+                used.add(code)
+                return code
+        base = services[0]["code"] if services else "Protected Express"
+        for route in fallback_routes:
+            candidate = f"{route} {base}"
+            if candidate not in used:
+                used.add(candidate)
+                return candidate
+        return f"Alternative {idx + 1} via {base}"
 
     alternatives: list[dict[str, str]] = []
     if options:
         for idx, opt in enumerate(options[:3]):
-            target_srv = (
-                first_rail["code"]
-                if idx == 1 and first_rail
-                else (first_flight["code"] if first_flight else (services[0]["code"] if services else "Protected Express"))
-            )
+            target_srv = _service_for(idx)
             alternatives.append({
                 "index": str(idx + 1),
                 "label": f"Alternative {idx + 1}",
@@ -197,8 +219,14 @@ def _send_real_smtp_email(to_email: str, subject: str, body: str) -> tuple[bool,
             server.login(user, password)
             server.send_message(msg)
         return True, "Delivered via Email Gateway"
-    except Exception:
-        return False, "Email dispatch delivery error"
+    except smtplib.SMTPResponseException as exc:
+        # Surface the server's code and reason (e.g. 535 bad credentials, 525 unauthorized IP).
+        reason = exc.smtp_error.decode("utf-8", "replace") if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error)
+        return False, f"Email gateway rejected ({exc.smtp_code}: {reason.strip()[:160]})"
+    except smtplib.SMTPRecipientsRefused:
+        return False, "Email gateway rejected the recipient address"
+    except Exception as exc:
+        return False, f"Email dispatch delivery error ({type(exc).__name__})"
 
 
 def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
@@ -210,20 +238,83 @@ def _send_real_twilio_sms(to_phone: str, body: str) -> tuple[bool, str]:
     normalized = normalize_phone_e164(to_phone)
     if not _is_valid_phone(normalized):
         return False, f"Invalid phone number: {to_phone}"
+    # Twilio trial accounts reject custom text (error 572006): Body must name one of Twilio's
+    # predefined trial templates (e.g. sms_event_notifications), and Twilio sends its own wording.
+    # Leave TWILIO_SMS_TRIAL_TEMPLATE unset on an upgraded account to send the real alert text.
+    trial_template = env("TWILIO_SMS_TRIAL_TEMPLATE")
     url = f"{api_base}/Accounts/{sid}/Messages.json"
     try:
         resp = httpx.post(
             url,
-            data={"To": normalized, "From": from_num, "Body": body},
+            data={"To": normalized, "From": from_num, "Body": trial_template or body},
             auth=(sid, token),
             timeout=12.0,
         )
         if 200 <= resp.status_code < 300:
+            if trial_template:
+                return True, (
+                    f"Delivered via SMS Gateway as Twilio trial template '{trial_template}' "
+                    f"(alert text not sent; {from_num} -> {normalized})"
+                )
             return True, f"Delivered via SMS Gateway ({from_num} -> {normalized})"
         err_detail = _extract_gateway_error(resp)
         return False, f"SMS gateway rejected ({err_detail})"
     except Exception:
         return False, "SMS dispatch delivery error"
+
+
+def _send_real_twilio_whatsapp(to_phone: str, body: str) -> tuple[bool, str]:
+    """Send a WhatsApp message through Twilio's Messages API.
+
+    Uses the same account credentials as SMS, but a WhatsApp-enabled sender
+    (TWILIO_WHATSAPP_FROM: the Twilio Sandbox number or a registered WhatsApp sender).
+    When TWILIO_WHATSAPP_CONTENT_SID is set, the message is sent as that pre-approved
+    template with the alert text as variable {{1}}; that is required for business-initiated
+    messages outside WhatsApp's 24-hour customer service window. Without it, the alert is
+    sent as free-form text, which WhatsApp only delivers inside that window (for the
+    Sandbox, within 24 hours of the recipient's last message, e.g. their "join" message).
+
+    Twilio trial accounts accept only Twilio's built-in WhatsApp templates, which have fixed
+    wording and no variables. TWILIO_WHATSAPP_TRIAL_CONTENT_SID selects one (copied from the
+    Console's Try out WhatsApp page); it is sent with no variables and takes precedence.
+    """
+    api_base = env("TWILIO_API_BASE_URL").rstrip("/")
+    sid = env("TWILIO_ACCOUNT_SID")
+    token = env("TWILIO_AUTH_TOKEN")
+    from_num = normalize_phone_e164(env("TWILIO_WHATSAPP_FROM"))
+    if not (api_base and sid and token and from_num):
+        return False, "WhatsApp dispatch gateway not configured"
+
+    normalized = normalize_phone_e164(to_phone)
+    if not _is_valid_phone(normalized):
+        return False, f"Invalid WhatsApp number: {to_phone}"
+
+    data: dict[str, str] = {"To": f"whatsapp:{normalized}", "From": f"whatsapp:{from_num}"}
+    trial_sid = env("TWILIO_WHATSAPP_TRIAL_CONTENT_SID")
+    content_sid = env("TWILIO_WHATSAPP_CONTENT_SID")
+    if trial_sid:
+        data["ContentSid"] = trial_sid
+    elif content_sid:
+        data["ContentSid"] = content_sid
+        data["ContentVariables"] = json.dumps({"1": body})
+    else:
+        data["Body"] = body
+
+    url = f"{api_base}/Accounts/{sid}/Messages.json"
+    try:
+        resp = httpx.post(url, data=data, auth=(sid, token), timeout=12.0)
+        if 200 <= resp.status_code < 300:
+            if trial_sid:
+                return True, (
+                    f"Accepted by WhatsApp Gateway as Twilio trial template {trial_sid} "
+                    f"(alert text not sent; {from_num} -> {normalized})"
+                )
+            mode = "template" if content_sid else "session message"
+            return True, f"Accepted by WhatsApp Gateway ({mode}, {from_num} -> {normalized})"
+        err_detail = _extract_gateway_error(resp)
+        return False, f"WhatsApp gateway rejected ({err_detail})"
+    except Exception:
+        return False, "WhatsApp dispatch delivery error"
 
 
 def _send_real_push_webhook(passenger: dict[str, Any], message: str) -> tuple[bool, str]:
@@ -333,6 +424,8 @@ def compose_and_dispatch_once(
         )
     elif channel == "SMS" and _is_valid_phone(contact):
         sent_ok, detail = _send_real_twilio_sms(to_phone=contact, body=message_preview)
+    elif channel == "WhatsApp" and _is_valid_phone(contact):
+        sent_ok, detail = _send_real_twilio_whatsapp(to_phone=contact, body=message_preview)
     elif channel == "Push":
         sent_ok, detail = _send_real_push_webhook(passenger=passenger, message=message_preview)
     else:

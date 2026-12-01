@@ -69,7 +69,7 @@ export interface ImpactedPassenger {
   tier: 'Executive' | 'Priority' | 'Standard';
   connectionRisk: 'Missed (<20m)' | 'Tight (<40m)' | 'Direct / Safe';
   specialAssistance: string | null;
-  preferredChannel: 'SMS' | 'Push' | 'Email';
+  preferredChannel: 'SMS' | 'WhatsApp' | 'Push' | 'Email';
   contact: string;
   isRealUser?: boolean;
   recommendedAction: string;
@@ -82,7 +82,7 @@ export interface NewRealPassengerPayload {
   mode: 'Flight' | 'Rail';
   tier: 'Executive' | 'Priority' | 'Standard';
   connectionRisk: 'Missed (<20m)' | 'Tight (<40m)' | 'Direct / Safe';
-  preferredChannel: 'SMS' | 'Push' | 'Email';
+  preferredChannel: 'SMS' | 'WhatsApp' | 'Push' | 'Email';
   contact: string;
   specialAssistance?: string | null;
   recommendedAction?: string;
@@ -135,7 +135,7 @@ export interface NotificationRecord {
   pnr: string;
   passengerName: string;
   serviceCode: string;
-  channel: 'SMS' | 'Push' | 'Email';
+  channel: 'SMS' | 'WhatsApp' | 'Push' | 'Email';
   contact: string;
   isRealUser?: boolean;
   sentOnce?: boolean;
@@ -214,6 +214,14 @@ export interface VoiceCallRecord {
   rebookedService: string;
   confirmationSpeech: string;
   createdAt: string;
+}
+
+/** Outcome of the console's own voice rebooking request, shown on the Voice Rebooking screen. */
+export interface VoiceNotice {
+  kind: 'success' | 'error';
+  text: string;
+  /** Incident the request was made for; the notice is only shown on that incident. */
+  eventId?: string;
 }
 
 export interface VoiceRebookSession {

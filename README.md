@@ -602,6 +602,10 @@ All settings come from environment variables. **The code contains no fallback va
 | `TWILIO_ACCOUNT_SID` | For SMS/voice | Twilio Account SID (`AC…`) |
 | `TWILIO_AUTH_TOKEN` | For SMS/voice | Twilio auth token. Also used to check that callbacks really come from Twilio. |
 | `TWILIO_FROM_NUMBER` | For SMS/voice | A Twilio number you own, in E.164 format (`+<country><number>`) |
+| `TWILIO_SMS_TRIAL_TEMPLATE` | | Twilio **trial** accounts only accept predefined SMS templates (error 572006). Set this to a template name such as `sms_event_notifications` and SMS alerts send Twilio's template wording instead of the alert text. Leave unset on an upgraded account. |
+| `TWILIO_WHATSAPP_FROM` | For WhatsApp | WhatsApp-enabled sender in E.164 format: the Twilio Sandbox number, or your own number once registered as a WhatsApp sender. Uses the same Twilio account credentials as SMS. |
+| `TWILIO_WHATSAPP_CONTENT_SID` | | Pre-approved WhatsApp template (`HX…`) whose variable `{{1}}` receives the alert text. Needed to reach travelers outside WhatsApp's 24-hour window; without it, alerts go out as free-form session messages. |
+| `TWILIO_WHATSAPP_TRIAL_CONTENT_SID` | | Twilio **trial** accounts only accept Twilio's built-in WhatsApp templates. Set this to one of their `HX…` IDs from the Console's *Try out WhatsApp* page and WhatsApp alerts send that template's fixed wording instead of the alert text. Takes precedence over `TWILIO_WHATSAPP_CONTENT_SID`; leave unset on an upgraded account. |
 | `DEFAULT_PHONE_COUNTRY_CODE` | | Country code added to 10-digit numbers with no `+`. If unset, such numbers are rejected. |
 | `VOICE_CALL_PROVIDER` | | How recovery calls run: `browser` (default) speaks the alternatives and listens on the controller's device, free and with no telephony account; `twilio` dials the traveler's real phone through Twilio. |
 | `PUBLIC_BASE_URL` | For two-way calls | Public HTTPS address of the backend (e.g. an ngrok tunnel) so Twilio can reach the TwiML callbacks |
@@ -610,6 +614,7 @@ All settings come from environment variables. **The code contains no fallback va
 | `PUSH_WEBHOOK_URL` | For push | Address that receives push notifications as JSON |
 | `DEMO_TRAVELER_PHONE` | | Makes the first SMS demo traveler a **real** contact who receives live SMS and calls. Leave unset to keep every demo traveler simulated. |
 | `DEMO_TRAVELER_EMAIL` | | Makes the first email demo traveler a **real** contact who receives live email alerts. |
+| `DEMO_TRAVELER_WHATSAPP` | | Makes the WhatsApp demo traveler (Hannah Lindqvist) a **real** contact who receives live WhatsApp alerts. With the Sandbox, this number must first join it. |
 
 #### Observability
 

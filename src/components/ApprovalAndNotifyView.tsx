@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Lock,
   Mail,
+  MessageCircle,
   MessageSquare,
   Mic,
   MicOff,
@@ -45,6 +46,8 @@ interface ApprovalAndNotifyViewProps {
     digits?: string;
   }) => void;
   isCallProcessing: boolean;
+  /** True from approval until the server confirms the dispatch (or reports an error). */
+  isDispatching: boolean;
   streamConnected: boolean;
   onBackToOptions: () => void;
 }
@@ -80,6 +83,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   onInitiateRecoveryCall,
   onCompleteRecoveryCallSpeech,
   isCallProcessing,
+  isDispatching,
   streamConnected,
   onBackToOptions,
 }) => {
@@ -97,7 +101,8 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   const [callCountryCode, setCallCountryCode] = useState<string>('+91');
   const [callPhone, setCallPhone] = useState<string>(() => {
     const digits = (realPaxWithPhone?.contact ?? '').replace(/\D/g, '');
-    return digits.length >= 10 ? digits.slice(-10) : '8300040320';
+    // Prefill only from a real traveler on this manifest; never from a number baked into code.
+    return digits.length >= 10 ? digits.slice(-10) : '';
   });
   const [callLanguage, setCallLanguage] = useState<string>('en-US');
   const [passengerSpeech, setPassengerSpeech] = useState<string>('');
@@ -106,11 +111,12 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   const [autoSpeakCall, setAutoSpeakCall] = useState<boolean>(true);
 
   const recognitionRef = useRef<SpeechRecInstance | null>(null);
-  const lastSpokenPromptIdRef = useRef<string | null>(null);
-  const lastSpokenConfirmIdRef = useRef<string | null>(null);
-
   const voiceCalls: VoiceCallRecord[] = event.voiceCalls ?? [];
   const latestCall = voiceCalls[0] ?? null;
+  // Keyed by call id + status and seeded with what is already on screen: opening this tab used to
+  // replay the latest call's prompt or confirmation every time.
+  const callSpeechKey = (c: VoiceCallRecord | null) => (c ? `${c.id}:${c.callStatus}` : null);
+  const lastSpokenCallKeyRef = useRef<string | null>(callSpeechKey(latestCall));
 
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const ttsTimersRef = useRef<number[]>([]);
@@ -197,17 +203,20 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   };
 
   useEffect(() => {
-    if (!autoSpeakCall || !latestCall) return;
-    if (latestCall.callStatus !== 'Rebooked' && latestCall.id !== lastSpokenPromptIdRef.current) {
-      lastSpokenPromptIdRef.current = latestCall.id;
-      speakTts(latestCall.spokenPrompt, latestCall.language || callLanguage);
-    } else if (
-      latestCall.callStatus === 'Rebooked' &&
-      latestCall.confirmationSpeech &&
-      latestCall.id !== lastSpokenConfirmIdRef.current
-    ) {
-      lastSpokenConfirmIdRef.current = latestCall.id;
-      speakTts(latestCall.confirmationSpeech, latestCall.language || callLanguage);
+    const key = callSpeechKey(latestCall);
+    if (!latestCall || key === lastSpokenCallKeyRef.current) return;
+    lastSpokenCallKeyRef.current = key;
+    if (!autoSpeakCall) return;
+    const lang = latestCall.language || callLanguage;
+    if (latestCall.callStatus === 'Rebooked') {
+      if (latestCall.confirmationSpeech) speakTts(latestCall.confirmationSpeech, lang);
+    } else if (latestCall.callStatus === 'Awaiting Clear Choice') {
+      const options = latestCall.alternatives
+        .map((a) => `Say ${a.index} for ${a.serviceCode}.`)
+        .join(' ');
+      speakTts(`Sorry, I did not catch your choice. ${options}`, lang);
+    } else if (latestCall.callStatus === 'Speaking Alternatives' || latestCall.callStatus.startsWith('Ringing')) {
+      speakTts(latestCall.spokenPrompt, lang);
     }
   }, [latestCall, autoSpeakCall, callLanguage]);
 
@@ -326,7 +335,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
   const [stationReady, setStationReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [channelFilter, setChannelFilter] = useState<'all' | 'SMS' | 'Push' | 'Email'>('all');
+  const [channelFilter, setChannelFilter] = useState<'all' | 'SMS' | 'WhatsApp' | 'Push' | 'Email'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const allChecklistConfirmed = slotCleared && crewVerified && stationReady;
@@ -374,7 +383,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
   const handleConfirmApproval = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!allChecklistConfirmed || !controllerName.trim() || isSubmitting) return;
+    if (!allChecklistConfirmed || !controllerName.trim() || isSubmitting || isDispatching) return;
 
     const nowTime = new Date().toLocaleTimeString('en-US', {
       hour: '2-digit',
@@ -579,11 +588,11 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
 
                 <button
                   type="submit"
-                  disabled={!allChecklistConfirmed || !controllerName.trim() || isSubmitting}
+                  disabled={!allChecklistConfirmed || !controllerName.trim() || isSubmitting || isDispatching}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium gloss-primary text-white rounded-md disabled:opacity-40 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Dispatching...' : 'Approve & Send Notifications'}</span>
+                  <span>{isSubmitting || isDispatching ? 'Dispatching...' : 'Approve & Send Notifications'}</span>
                 </button>
               </div>
               </div>
@@ -642,7 +651,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                 </h2>
 
                 <div className="inline-flex items-center p-1 bg-white/35 border border-slate-50/10 rounded-md">
-                  {(['all', 'SMS', 'Push', 'Email'] as const).map((ch) => (
+                  {(['all', 'SMS', 'WhatsApp', 'Push', 'Email'] as const).map((ch) => (
                     <button
                       key={ch}
                       type="button"
@@ -700,6 +709,8 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                           <div className="inline-flex items-center gap-1.5 text-xs text-slate-200">
                             {item.channel === 'SMS' ? (
                               <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
+                            ) : item.channel === 'WhatsApp' ? (
+                              <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
                             ) : item.channel === 'Push' ? (
                               <Smartphone className="w-3.5 h-3.5 text-sky-400" />
                             ) : (
@@ -839,7 +850,7 @@ export const ApprovalAndNotifyView: React.FC<ApprovalAndNotifyViewProps> = ({
                   type="tel"
                   value={callPhone}
                   onChange={(e) => setCallPhone(e.target.value)}
-                  placeholder="8300040320"
+                  placeholder="9876543210"
                   className="w-full px-3 py-2 text-xs font-mono bg-white/40 border border-slate-50/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-400"
                 />
               </div>

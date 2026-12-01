@@ -1,7 +1,9 @@
 import asyncio
 import base64
 import json
+import re
 import time
+import uuid
 from datetime import datetime
 from typing import Any, Awaitable, Callable, TypedDict
 
@@ -100,11 +102,11 @@ class DispatchGraphState(TypedDict):
 
 
 ROSTER_SAMPLES = [
-    {"name": "Elena Rostova", "tier": "Executive", "channel": "SMS", "contact": "roster-sim://sms-1", "assist": None},
+    {"name": "Aarav Sharma", "tier": "Executive", "channel": "SMS", "contact": "roster-sim://sms-1", "assist": None},
     {"name": "Marcus Vance", "tier": "Priority", "channel": "Push", "contact": "roster-sim://push-2", "assist": "Wheelchair (WCHR)"},
     {"name": "Priya Nair", "tier": "Executive", "channel": "Email", "contact": "roster-sim://email-3", "assist": None},
     {"name": "David Morales", "tier": "Standard", "channel": "Email", "contact": "roster-sim://email-4", "assist": None},
-    {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "SMS", "contact": "roster-sim://sms-5", "assist": None},
+    {"name": "Hannah Lindqvist", "tier": "Priority", "channel": "WhatsApp", "contact": "roster-sim://whatsapp-5", "assist": None},
     {"name": "Kenji Takahashi", "tier": "Executive", "channel": "Push", "contact": "roster-sim://push-6", "assist": None},
 ]
 
@@ -730,6 +732,84 @@ MULTILINGUAL_TEMPLATES: dict[str, dict[str, str]] = {
 }
 
 
+class VoiceRebookError(Exception):
+    """A voice rebooking request that must not be executed (e.g. the PNR is not on the manifest)."""
+
+
+def new_session_id(prefix: str = "VOX") -> str:
+    """Collision-free session id. Millisecond-modulo ids repeated every ~17 minutes, which made
+    INSERT OR REPLACE overwrite an older session and the console drop the new one as a duplicate."""
+    return f"{prefix}-{uuid.uuid4().hex[:10].upper()}"
+
+
+def language_display_name(locale: str) -> str:
+    """Human-readable language for a locale code, used consistently for detectedLanguage."""
+    tpl = MULTILINGUAL_TEMPLATES.get(locale)
+    return tpl["lang"] if tpl else (locale or "English")
+
+
+# Intent keywords in all 7 supported languages, so the same request yields the same intent
+# (and therefore the same rebooked service) whichever language the traveler speaks.
+_INTENT_KEYWORDS: list[tuple[str, list[str]]] = [
+    ("special_assistance_rebook", [
+        "wheelchair", "assistance", "assist", "silla de ruedas", "asistencia", "fauteuil",
+        "rollstuhl", "assistenz", "車椅子", "車いす", "व्हीलचेयर", "सहायता", "轮椅",
+    ]),
+    ("intermodal_rail_transfer", [
+        "train", "rail", "tren", "ferrocarril", "tgv", "zug", "bahn", "電車", "列車", "新幹線",
+        "特急", "ट्रेन", "रेल", "火车", "高铁", "列车", "铁路",
+    ]),
+    ("status_and_protect", [
+        "status", "delay", "estado", "retraso", "statut", "retard", "verspätung", "遅延", "状況",
+        "देरी", "स्थिति", "延误", "状态",
+    ]),
+]
+
+
+def classify_voice_intent(transcript: str) -> str:
+    lower_t = (transcript or "").lower()
+    for intent, keywords in _INTENT_KEYWORDS:
+        if any(k in lower_t for k in keywords):
+            return intent
+    return "rebook_protected"
+
+
+def match_voice_passenger(
+    passengers: list[dict[str, Any]], pnr_hint: str, transcript: str
+) -> dict[str, Any] | None:
+    """Find the traveler: the selected PNR first, then a PNR spoken in the transcript.
+
+    Never falls back to an arbitrary traveler; rebooking someone else's booking is worse than
+    asking again. Spoken PNRs are often spelled out ("D 3 4 1 A K"), so separators are ignored.
+    """
+    hint = (pnr_hint or "").strip().upper()
+    if hint:
+        found = next((p for p in passengers if p["pnr"].upper() == hint), None)
+        if found:
+            return found
+    compact = "".join(ch for ch in (transcript or "").upper() if ch.isalnum())
+    return next((p for p in passengers if p["pnr"].upper() in compact), None)
+
+
+def choose_voice_rebook_service(intent: str, services: list[dict[str, Any]], pax: dict[str, Any] | None) -> str:
+    """Deterministic target service: rail for intermodal requests, otherwise another service of
+    the traveler's mode than the disrupted one when possible."""
+    if not services:
+        return "Protected Express (Protected Bank)"
+    current = (pax or {}).get("serviceCode")
+    if intent == "intermodal_rail_transfer":
+        rail = next((s["code"] for s in services if s["mode"] == "Rail" and s["code"] != current), None)
+        rail = rail or next((s["code"] for s in services if s["mode"] == "Rail"), None)
+        if rail:
+            return f"{rail} (Protected Bank)"
+    mode = next((s["mode"] for s in services if s["code"] == current), None)
+    same_mode_other = next(
+        (s["code"] for s in services if s["code"] != current and (mode is None or s["mode"] == mode)),
+        None,
+    )
+    return f"{same_mode_other or services[0]['code']} (Protected Bank)"
+
+
 async def run_voice_rebook_langgraph(
     event: dict[str, Any],
     channel: str,
@@ -738,7 +818,10 @@ async def run_voice_rebook_langgraph(
     pnr_hint: str,
     emit: WsEmitFn,
 ) -> dict[str, Any]:
-    """Execute multilingual voice kiosk/phone rebooking pipeline."""
+    """Execute multilingual voice kiosk/phone rebooking pipeline.
+
+    Raises VoiceRebookError when the traveler cannot be identified on the event manifest.
+    """
 
     async def voice_intent_parser_agent(state: VoiceRebookGraphState) -> dict[str, Any]:
         await emit({
@@ -749,35 +832,32 @@ async def run_voice_rebook_langgraph(
         })
 
         passengers = state["event"].get("impactedPassengers", [])
-        hint_upper = (state["pnr_hint"] or "").strip().upper()
-        matched = next((p for p in passengers if p["pnr"].upper() == hint_upper), None)
-        if not matched:
-            upper_t = state["transcript"].upper()
-            matched = next((p for p in passengers if p["pnr"].upper() in upper_t), None)
-        if not matched and passengers:
-            matched = passengers[0]
+        matched = match_voice_passenger(passengers, state["pnr_hint"], state["transcript"])
+        intent = classify_voice_intent(state["transcript"])
 
-        lower_t = state["transcript"].lower()
-        intent = "rebook_protected"
-        if any(k in lower_t for k in ["wheelchair", "silla", "fauteuil", "assist", "車椅子", "व्हीलचेयर"]):
-            intent = "special_assistance_rebook"
-        elif any(k in lower_t for k in ["train", "rail", "tren", "zug", "電車", "रेल"]):
-            intent = "intermodal_rail_transfer"
-        elif any(k in lower_t for k in ["status", "delay", "estado", "statut", "遅延"]):
-            intent = "status_and_protect"
-
+        if passengers and not matched:
+            message = (
+                f"No manifest match for PNR '{state['pnr_hint'] or 'none'}' on "
+                f"{state['event']['id']}; rebooking halted."
+            )
+        else:
+            message = (
+                f"Intent: {intent} · Matched PNR {matched['pnr'] if matched else 'WALKUP'} "
+                f"({matched['name'] if matched else 'Kiosk Traveler'})."
+            )
         await emit({
             "type": "agent:completed",
             "agent": "voice_intent_parser_agent",
             "label": "Multilingual Voice Intent Agent",
-            "message": f"Intent: {intent} · Matched PNR {matched['pnr'] if matched else 'N/A'} ({matched['name'] if matched else 'Guest'}).",
+            "message": message,
         })
-        return {
-            "matched_passenger": matched,
-            "intent": intent,
-        }
+        return {"matched_passenger": matched, "intent": intent}
 
     async def multilingual_rebooking_agent(state: VoiceRebookGraphState) -> dict[str, Any]:
+        pax = state["matched_passenger"]
+        if state["event"].get("impactedPassengers") and not pax:
+            return {}  # halted by the intent parser; nothing to rebook
+
         await emit({
             "type": "agent:started",
             "agent": "multilingual_rebooking_agent",
@@ -785,32 +865,33 @@ async def run_voice_rebook_langgraph(
             "message": f"Generating {state['language']} rebooking confirmation and updating manifest...",
         })
 
-        pax = state["matched_passenger"]
         services = state["event"].get("impactedServices", [])
-        target_service = (
-            next((s["code"] for s in services if s["mode"] == "Rail"), services[0]["code"])
-            if state["intent"] == "intermodal_rail_transfer" and services
-            else (services[0]["code"] if services else "Protected Express")
-        )
-        alt_service = f"{target_service} (Protected Bank)"
-
-        reply_text = ""
-        detected_lang = MULTILINGUAL_TEMPLATES.get(state["language"], MULTILINGUAL_TEMPLATES["en-US"])["lang"]
-        action_taken = f"Voice {state['channel']} rebooked PNR {pax['pnr'] if pax else 'GUEST'} onto {alt_service}"
-        llm_provider = get_llm_provider_name()
+        # The rebooking decision is made here, deterministically, so the recorded service, the
+        # manifest update and the spoken reply always agree. The model only phrases the reply.
+        alt_service = choose_voice_rebook_service(state["intent"], services, pax)
+        detected_lang = language_display_name(state["language"])
+        pnr = pax["pnr"] if pax else "WALKUP"
+        name = pax["name"] if pax else "Traveler"
+        action_taken = f"Voice {state['channel']} rebooked PNR {pnr} onto {alt_service}"
+        tpl = MULTILINGUAL_TEMPLATES.get(state["language"], MULTILINGUAL_TEMPLATES["en-US"])
+        reply_text = tpl["reply"].format(name=name, pnr=pnr, service=alt_service)
+        # Tell the model whether the target is a train or a flight, otherwise it guesses from the
+        # code and calls a rail service a "flight" (seen: "vuelo SN 1508" for a train).
+        base_code = alt_service.split(" (")[0]
+        target_mode = next((s["mode"] for s in services if s["code"] == base_code), None)
+        mode_phrase = {"Rail": "a TRAIN (rail) service", "Flight": "a FLIGHT"}.get(target_mode, "a protected service")
 
         prompt = (
-            "You are a multilingual airport and rail rebooking voice agent. Respond in the traveler's language "
-            f"(target locale: {state['language']}). Return strict JSON with keys: detectedLanguage, intent, "
-            "rebookedService, replyText (concise, warm, under 220 chars, suitable for text-to-speech), actionTaken.\n\n"
+            "You are a multilingual airport and rail rebooking voice agent. Write the spoken reply to the "
+            f"traveler in {detected_lang} (locale {state['language']}). The rebooking is ALREADY decided: "
+            f"PNR {pnr} for {name} is rebooked onto {alt_service}, which is {mode_phrase}; refer to it as "
+            "such. Confirm exactly that service and PNR; "
+            "do not offer or mention any other service. Concise, warm, under 220 characters, suitable for "
+            'text-to-speech. Return ONLY valid JSON: {"replyText": "..."}.\n\n'
             f"CHANNEL: {state['channel']}\n"
-            f"TRAVELER TRANSCRIPT: {state['transcript']}\n"
-            f"PASSENGER RECORD: {json.dumps(pax)}\n"
-            f"DISRUPTION: {state['event']['title']} ({state['event']['location']})\n"
-            f"AVAILABLE SERVICES: {json.dumps(services[:3])}\n"
-            "Return ONLY valid JSON."
+            f"TRAVELER SAID: {state['transcript']}\n"
+            f"DISRUPTION: {state['event']['title']} ({state['event']['location']})"
         )
-
         try:
             raw = await _stream_llm_json(
                 prompt,
@@ -821,19 +902,11 @@ async def run_voice_rebook_langgraph(
                     "Composing localized traveler voice response...",
                 ],
             )
-            parsed = json.loads(raw)
-            reply_text = str(parsed.get("replyText", "")).strip()
-            detected_lang = str(parsed.get("detectedLanguage", detected_lang))
-            alt_service = str(parsed.get("rebookedService", alt_service))
-            action_taken = str(parsed.get("actionTaken", action_taken))
+            llm_reply = str(json.loads(raw).get("replyText", "")).strip()
+            if llm_reply:
+                reply_text = llm_reply
         except Exception:
-            tpl = MULTILINGUAL_TEMPLATES.get(state["language"], MULTILINGUAL_TEMPLATES["en-US"])
-            detected_lang = tpl["lang"]
-            reply_text = tpl["reply"].format(
-                name=pax["name"] if pax else "Traveler",
-                pnr=pax["pnr"] if pax else "GUEST",
-                service=alt_service,
-            )
+            pass  # keep the localized template reply
 
         await emit({
             "type": "agent:completed",
@@ -846,7 +919,7 @@ async def run_voice_rebook_langgraph(
             "rebooked_service": alt_service,
             "reply_text": reply_text,
             "action_taken": action_taken,
-            "llm_provider": llm_provider,
+            "llm_provider": get_llm_provider_name(),
         }
 
     builder = StateGraph(VoiceRebookGraphState)
@@ -864,7 +937,7 @@ async def run_voice_rebook_langgraph(
         "transcript": transcript,
         "pnr_hint": pnr_hint,
         "matched_passenger": None,
-        "detected_language": language,
+        "detected_language": language_display_name(language),
         "intent": "rebook_protected",
         "rebooked_service": "",
         "reply_text": "",
@@ -873,13 +946,18 @@ async def run_voice_rebook_langgraph(
     })
 
     pax = final_state["matched_passenger"]
+    if event.get("impactedPassengers") and not pax:
+        raise VoiceRebookError(
+            f"PNR '{pnr_hint or 'not selected'}' is not on the {event['id']} manifest. "
+            "Select the traveler's PNR (or say it clearly) and submit again; nobody was rebooked."
+        )
     return {
-        "id": f"VOX-{int(time.time() * 1000) % 1000000}",
+        "id": new_session_id(),
         "eventId": event["id"],
         "channel": channel,
         "language": language,
         "detectedLanguage": final_state["detected_language"],
-        "pnr": pax["pnr"] if pax else pnr_hint or "WALKUP",
+        "pnr": pax["pnr"] if pax else "WALKUP",
         "passengerName": pax["name"] if pax else "Kiosk Traveler",
         "transcript": transcript,
         "intent": final_state["intent"],
@@ -1067,7 +1145,7 @@ async def run_vision_crowd_langgraph(
     })
 
     return {
-        "id": f"VIS-{int(time.time() * 1000) % 1000000}",
+        "id": new_session_id("VIS"),
         "eventId": event["id"],
         "zoneName": zone_name,
         "estimatedHeadcount": final_state["estimated_headcount"],
@@ -1195,6 +1273,81 @@ async def run_work_order_langgraph(
     return result["work_order"]
 
 
+_CALL_CHOICE_WORDS: dict[int, set[str]] = {
+    1: {"1", "one", "first", "1st", "uno", "primero", "primera", "un", "une", "premier", "première",
+        "eins", "erste", "ersten", "एक", "पहला", "पहली", "一番", "第一"},
+    2: {"2", "two", "second", "2nd", "dos", "segundo", "segunda", "deux", "deuxième", "zwei", "zweite",
+        "zweiten", "दो", "दूसरा", "दूसरी", "二番", "第二"},
+    3: {"3", "three", "third", "3rd", "tres", "tercero", "tercera", "trois", "troisième", "drei",
+        "dritte", "dritten", "तीन", "तीसरा", "तीसरी", "三番", "第三"},
+}
+_RAIL_WORDS = {"train", "rail", "railway", "tren", "zug", "bahn", "ट्रेन", "रेल", "電車", "列車", "火车", "高铁", "列车"}
+_INTERLINE_WORDS = {"partner", "interline", "carrier", "another airline", "other airline"}
+_AFFIRM_WORDS = {"yes", "yeah", "confirm", "correct", "ok", "okay", "sí", "si", "oui", "ja", "हाँ", "हां", "はい", "是"}
+
+
+def match_call_alternative(
+    alternatives: list[dict[str, Any]],
+    speech: str,
+    digits: str,
+    rail_codes: set[str] | None = None,
+) -> tuple[dict[str, Any] | None, str]:
+    """Map a traveler's spoken/DTMF reply to exactly one offered alternative.
+
+    Returns (alternative, reason) or (None, reason) when nothing or more than one alternative
+    matches; callers must then ask again instead of rebooking. Whole words only, so "phone"
+    or "someone" never count as "one". Explicit choices (keypad, numbers, "option B") win over
+    implied ones (asking for the train, a partner airline, or naming a service code).
+    """
+    n = len(alternatives)
+    if n == 0:
+        return None, "no alternatives were offered on this call"
+
+    dtmf = (digits or "").strip()
+    if dtmf.isdigit() and 1 <= int(dtmf) <= n:
+        return alternatives[int(dtmf) - 1], f"keypad {dtmf}"
+
+    text = (speech or "").lower()
+    tokens = {t for t in re.split(r"[\s,.!?;:¿¡'\"()\-]+", text) if t}
+    compact = re.sub(r"[^0-9a-z]", "", text)
+
+    explicit: set[int] = set()
+    for idx in range(1, n + 1):
+        words = _CALL_CHOICE_WORDS.get(idx, set())
+        if tokens & words or any(w in text for w in words if not w.isascii() and len(w) > 1):
+            explicit.add(idx)
+        letter = chr(96 + idx)  # a, b, c
+        if re.search(rf"\b(option|alternative|choice|number)\s*({idx}|{letter})\b", text):
+            explicit.add(idx)
+
+    implied: set[int] = set()
+    rail_codes = rail_codes or set()
+    wants_rail = bool(tokens & _RAIL_WORDS) or any(w in text for w in _RAIL_WORDS if not w.isascii())
+    wants_partner = any(w in text for w in _INTERLINE_WORDS)
+    for idx, alt in enumerate(alternatives, start=1):
+        service = str(alt.get("serviceCode", ""))
+        base_code = service.split(" (")[0]
+        code_compact = re.sub(r"[^0-9a-z]", "", base_code.lower())
+        if code_compact and code_compact in compact:
+            implied.add(idx)
+        if wants_rail and base_code in rail_codes:
+            implied.add(idx)
+        if wants_partner and ("interline" in service.lower() or "interline" in str(alt.get("title", "")).lower()):
+            implied.add(idx)
+
+    for candidates, kind in ((explicit, "spoken choice"), (implied, "requested service")):
+        if len(candidates) == 1:
+            idx = next(iter(candidates))
+            return alternatives[idx - 1], kind
+        if len(candidates) > 1:
+            labels = ", ".join(f"Alternative {i}" for i in sorted(candidates))
+            return None, f"ambiguous reply (heard {labels})"
+
+    if n == 1 and (tokens & _AFFIRM_WORDS):
+        return alternatives[0], "confirmation of the only alternative"
+    return None, "no alternative recognised"
+
+
 async def run_outbound_call_rebook_langgraph(
     event: dict[str, Any],
     call_record: dict[str, Any],
@@ -1213,6 +1366,7 @@ async def run_outbound_call_rebook_langgraph(
         rebooked_service: str
         confirmation_speech: str
         action_taken: str
+        no_match_reason: str
 
     async def call_speech_parser_agent(state: OutboundCallState) -> dict[str, Any]:
         await emit({
@@ -1223,46 +1377,34 @@ async def run_outbound_call_rebook_langgraph(
         })
 
         alts = state["call_record"].get("alternatives", [])
-        speech_l = (state["passenger_speech"] or "").lower()
-        dtmf = (state["digits"] or "").strip()
+        rail_codes = {s["code"] for s in state["event"].get("impactedServices", []) if s.get("mode") == "Rail"}
+        chosen, reason = match_call_alternative(alts, state["passenger_speech"], state["digits"], rail_codes)
 
-        chosen = alts[0] if alts else {
-            "index": "1",
-            "label": "Alternative 1",
-            "optionLabel": "Option A",
-            "title": "Priority Protected Rebooking",
-            "serviceCode": "Protected Express",
-        }
-
-        if len(alts) >= 3 and (
-            dtmf == "3"
-            or any(k in speech_l for k in ["three", "third", "option 3", "alternative 3", "option c", "partner", "interline"])
-        ):
-            chosen = alts[2]
-        elif len(alts) >= 2 and (
-            dtmf == "2"
-            or any(k in speech_l for k in ["two", "second", "option 2", "alternative 2", "option b", "rail", "train", "consolidat"])
-        ):
-            chosen = alts[1]
-        elif len(alts) >= 1 and (
-            dtmf == "1"
-            or any(k in speech_l for k in ["one", "first", "option 1", "alternative 1", "option a", "swap", "yes", "confirm"])
-        ):
-            chosen = alts[0]
+        if chosen is None:
+            await emit({
+                "type": "agent:completed",
+                "agent": "call_speech_parser_agent",
+                "label": "Call Speech-to-Text Agent",
+                "message": f"Could not confirm a choice from \"{state['passenger_speech'] or state['digits']}\" ({reason}); asking the traveler again. Nothing was rebooked.",
+            })
+            return {"selected_alternative": "", "rebooked_service": "", "no_match_reason": reason}
 
         await emit({
             "type": "agent:completed",
             "agent": "call_speech_parser_agent",
             "label": "Call Speech-to-Text Agent",
-            "message": f"Matched spoken choice -> {chosen['label']} ({chosen['serviceCode']}).",
+            "message": f"Matched {reason} -> {chosen['label']} ({chosen['serviceCode']}).",
         })
         return {
             "selected_alternative": chosen["label"],
             "rebooked_service": chosen["serviceCode"],
+            "no_match_reason": "",
         }
 
     async def call_rebooking_agent(state: OutboundCallState) -> dict[str, Any]:
         vc = state["call_record"]
+        if not state["selected_alternative"]:
+            return {}  # no confirmed choice: nothing to rebook, the caller re-prompts
         await emit({
             "type": "agent:started",
             "agent": "call_rebooking_agent",
@@ -1278,15 +1420,16 @@ async def run_outbound_call_rebook_langgraph(
             f"Your updated boarding pass is active now. Thank you for traveling with BackOnTrack."
         )
 
+        # The choice is locked by the speech parser; the model only phrases the confirmation, so the
+        # recorded alternative, the manifest and the spoken confirmation can never disagree.
+        selected_alt = state["selected_alternative"]
+        rebooked_srv = state["rebooked_service"]
         prompt = (
-            "You are a multilingual airline and rail outbound recovery call agent. Confirm the passenger's spoken "
-            f"rebooking choice in locale '{lang_code}'. Return ONLY valid JSON with keys: "
-            "selectedAlternative, rebookedService, confirmationSpeech (warm spoken TTS confirmation under 240 chars), actionTaken.\n\n"
-            f"PASSENGER: {vc['passengerName']} (PNR {vc['pnr']})\n"
-            f"SPOKEN SPEECH: {state['passenger_speech']} (DTMF: {state['digits']})\n"
-            f"MATCHED ALTERNATIVE: {state['selected_alternative']} -> {state['rebooked_service']}\n"
-            f"ALTERNATIVES OFFERED: {json.dumps(vc.get('alternatives', []))}\n"
-            "Return ONLY valid JSON."
+            "You are a multilingual airline and rail outbound recovery call agent. In locale "
+            f"'{lang_code}', write a warm spoken confirmation (under 240 characters) that PNR {vc['pnr']} for "
+            f"{vc['passengerName']} is rebooked onto {rebooked_srv} under {selected_alt}. Mention exactly that "
+            'service and alternative, nothing else. Return ONLY valid JSON: {"confirmationSpeech": "..."}.\n\n'
+            f"PASSENGER SAID: {state['passenger_speech']} (DTMF: {state['digits']})"
         )
 
         try:
@@ -1299,14 +1442,10 @@ async def run_outbound_call_rebook_langgraph(
                     "Synthesizing spoken confirmation prompt...",
                 ],
             )
-            parsed = json.loads(raw)
-            confirmation_speech = str(parsed.get("confirmationSpeech") or confirmation_speech).strip()
-            selected_alt = str(parsed.get("selectedAlternative") or state["selected_alternative"]).strip()
-            rebooked_srv = str(parsed.get("rebookedService") or state["rebooked_service"]).strip()
-            action_taken = str(parsed.get("actionTaken") or action_taken).strip()
+            llm_speech = str(json.loads(raw).get("confirmationSpeech") or "").strip()
+            if llm_speech:
+                confirmation_speech = llm_speech
         except Exception:
-            selected_alt = state["selected_alternative"]
-            rebooked_srv = state["rebooked_service"]
             if lang_code != "en-US" and lang_code in MULTILINGUAL_TEMPLATES:
                 confirmation_speech = MULTILINGUAL_TEMPLATES[lang_code]["reply"].format(
                     name=vc["passengerName"],
@@ -1344,8 +1483,13 @@ async def run_outbound_call_rebook_langgraph(
         "rebooked_service": "",
         "confirmation_speech": "",
         "action_taken": "",
+        "no_match_reason": "",
     })
+    # matched=False means the reply did not identify exactly one alternative: callers must
+    # re-prompt the traveler and must not rebook or record a session.
     return {
+        "matched": bool(result["selected_alternative"]),
+        "noMatchReason": result.get("no_match_reason", ""),
         "selectedAlternative": result["selected_alternative"],
         "rebookedService": result["rebooked_service"],
         "confirmationSpeech": result["confirmation_speech"],

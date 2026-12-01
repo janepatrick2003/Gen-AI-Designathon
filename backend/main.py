@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +29,7 @@ from database import (  # noqa: E402
     get_next_event_id,
     get_station_telemetry,
     get_voice_call,
+    notification_event_id,
     persist_approval_and_notifications,
     retry_notification_once,
     save_event,
@@ -42,6 +44,9 @@ from database import (  # noqa: E402
     update_work_order_status,
 )
 from langgraph_agents import (  # noqa: E402
+    VoiceRebookError,
+    language_display_name,
+    new_session_id,
     run_dispatch_langgraph,
     run_disruption_langgraph,
     run_outbound_call_rebook_langgraph,
@@ -122,7 +127,7 @@ class AddRealPassengerRequest(BaseModel):
     mode: Literal["Flight", "Rail"] = "Flight"
     tier: Literal["Executive", "Priority", "Standard"] = "Executive"
     connectionRisk: Literal["Missed (<20m)", "Tight (<40m)", "Direct / Safe"] = "Missed (<20m)"
-    preferredChannel: Literal["SMS", "Push", "Email"] = "Email"
+    preferredChannel: Literal["SMS", "WhatsApp", "Push", "Email"] = "Email"
     contact: str = Field(..., min_length=3)
     specialAssistance: str | None = None
     recommendedAction: str | None = None
@@ -164,18 +169,44 @@ def read_station() -> dict[str, Any]:
 
 @app.patch("/api/events/{event_id}/lifecycle")
 async def patch_lifecycle(event_id: str, req: LifecycleRequest) -> dict[str, Any]:
+    event = next((e for e in get_all_events() if e["id"] == event_id), None)
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if event.get("approvalRecord") and (
+        req.lifecycle != "Approved & Notified"
+        or (req.selectedOptionId and req.selectedOptionId != event.get("selectedOptionId"))
+    ):
+        # An approved plan has already notified travelers; changing it would desync the record.
+        raise HTTPException(status_code=409, detail="This plan is already approved and travelers were notified.")
     update_event_lifecycle(event_id, req.lifecycle, req.selectedOptionId)
-    await ws_manager.broadcast({
-        "type": "event:updated",
-        "eventId": event_id,
-        "lifecycle": req.lifecycle,
-        "selectedOptionId": req.selectedOptionId,
-    })
+    message: dict[str, Any] = {"type": "event:updated", "eventId": event_id, "lifecycle": req.lifecycle}
+    # None means "unchanged" (the database keeps the current plan); broadcasting null made the
+    # console clear its selected plan while the database still had it.
+    if req.selectedOptionId is not None:
+        message["selectedOptionId"] = req.selectedOptionId
+    await ws_manager.broadcast(message)
     return {"ok": True}
+
+
+def _contact_error(channel: str, contact: str) -> str | None:
+    digits = "".join(ch for ch in contact if ch.isdigit())
+    if channel in ("SMS", "WhatsApp") and not (10 <= len(digits) <= 15 and not re.search(r"[A-Za-z@]", contact)):
+        return f"{channel} contact must be a phone number (10-15 digits, e.g. +919876543210)."
+    if channel == "Email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", contact):
+        return "Email contact must be a valid email address."
+    return None
 
 
 @app.post("/api/events/{event_id}/passengers")
 async def add_real_passenger(event_id: str, req: AddRealPassengerRequest) -> dict[str, Any]:
+    event = next((e for e in get_all_events() if e["id"] == event_id), None)
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    contact_problem = _contact_error(req.preferredChannel, req.contact.strip())
+    if contact_problem:
+        raise HTTPException(status_code=422, detail=contact_problem)
+    if any(p["pnr"].upper() == req.pnr.strip().upper()[:8] for p in event.get("impactedPassengers", [])):
+        raise HTTPException(status_code=409, detail=f"PNR {req.pnr.strip().upper()} is already on this manifest.")
     passenger = add_real_passenger_to_event(event_id, req.model_dump())
     await ws_manager.broadcast({
         "type": "passenger:added",
@@ -189,6 +220,9 @@ async def add_real_passenger(event_id: str, req: AddRealPassengerRequest) -> dic
 async def approve_plan_rest(event_id: str, req: ApprovalRequest) -> dict[str, Any]:
     if req.eventId != event_id:
         raise HTTPException(status_code=400, detail="Mismatched event ID")
+    if event_id in _dispatching_events:
+        raise HTTPException(status_code=409, detail=f"{event_id} is already being dispatched.")
+    _dispatching_events.add(event_id)
     try:
         notifications = approve_event_and_dispatch(req.model_dump())
         await ws_manager.broadcast({
@@ -200,6 +234,8 @@ async def approve_plan_rest(event_id: str, req: ApprovalRequest) -> dict[str, An
         return {"ok": True, "notifications": notifications}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    finally:
+        _dispatching_events.discard(event_id)
 
 
 @app.post("/api/notifications/{notification_id}/resend")
@@ -208,6 +244,8 @@ async def resend_notification(notification_id: str) -> dict[str, Any]:
         updated = retry_notification_once(notification_id)
         await ws_manager.broadcast({
             "type": "notification:dispatched",
+            # Without eventId every console ignored this update, so retries never appeared live.
+            "eventId": updated.get("eventId") or notification_event_id(notification_id),
             "notification": updated,
             "message": f"Retry result for {updated['passengerName']}: {updated['status']}",
         })
@@ -313,28 +351,54 @@ async def voice_twiml_gather(call_id: str, request: Request) -> Response:
     result = await run_outbound_call_rebook_langgraph(
         event=event,
         call_record=call,
-        passenger_speech=speech_result or f"Pressed {digits or '1'}",
+        # Never invent a keypad press: an empty reply must lead to a re-prompt, not "option 1".
+        passenger_speech=speech_result or (f"Pressed {digits}" if digits else ""),
         digits=digits,
         emit=emit_call,
     )
+    if not result["matched"]:
+        heard = speech_result or (f"keypad {digits}" if digits else "no reply")
+        updated_call = update_voice_call(
+            call_id=call_id,
+            call_status="Awaiting Clear Choice",
+            status_detail=f"Re-prompting: {result['noMatchReason']} (heard: {heard})",
+            passenger_speech=heard,
+        )
+        await ws_manager.broadcast({"type": "voice_call:updated", "eventId": call["eventId"], "call": updated_call})
+        public_base = env("PUBLIC_BASE_URL").rstrip("/")
+        gather_url = xml_escape(f"{public_base}/api/voice/twiml/gather/{call_id}")
+        lang = xml_escape(call.get("language") or "en-US")
+        options = " ".join(
+            f"Say {a['index']} for {a['serviceCode']}." for a in call.get("alternatives", [])
+        )
+        reprompt = xml_escape(f"Sorry, I did not catch your choice. {options} Or press the number on your keypad.")
+        twiml = (
+            '<?xml version="1.0" encoding="UTF-8"?><Response>'
+            f'<Gather input="speech dtmf" action="{gather_url}" method="POST" speechTimeout="auto" language="{lang}">'
+            f'<Say voice="alice" language="{lang}">{reprompt}</Say></Gather>'
+            '<Say voice="alice">We did not hear a selection. Please check your BackOnTrack mobile pass or call support.</Say>'
+            "</Response>"
+        )
+        return Response(content=twiml, media_type="application/xml")
+
     updated_call = update_voice_call(
         call_id=call_id,
         call_status="Rebooked",
         status_detail="Confirmed via live phone speech",
-        passenger_speech=speech_result or f"DTMF {digits or '1'}",
+        passenger_speech=speech_result or f"DTMF {digits}",
         selected_alternative=result["selectedAlternative"],
         rebooked_service=result["rebookedService"],
         confirmation_speech=result["confirmationSpeech"],
     )
     session = {
-        "id": f"VOX-{int(time.time() * 1000) % 1000000}",
+        "id": new_session_id(),
         "eventId": call["eventId"],
         "channel": "Phone",
         "language": call["language"],
-        "detectedLanguage": call["language"],
+        "detectedLanguage": language_display_name(call["language"]),
         "pnr": call["pnr"],
         "passengerName": call["passengerName"],
-        "transcript": speech_result or f"DTMF {digits or '1'}",
+        "transcript": speech_result or f"DTMF {digits}",
         "intent": f"outbound_call_{result['selectedAlternative'].lower().replace(' ', '_')}",
         "rebookedService": result["rebookedService"],
         "replyText": result["confirmationSpeech"],
@@ -389,6 +453,10 @@ async def voice_twiml_status(call_id: str, request: Request) -> dict[str, Any]:
     return {"ok": True}
 
 
+# Incidents whose approval dispatch is running (guards against double sends to real travelers).
+_dispatching_events: set[str] = set()
+
+
 @app.websocket("/ws/agents")
 async def agents_websocket(websocket: WebSocket) -> None:
     await ws_manager.connect(websocket)
@@ -402,6 +470,9 @@ async def agents_websocket(websocket: WebSocket) -> None:
             raw = await websocket.receive_text()
             payload = json.loads(raw)
             action = payload.get("action")
+            # Echoed on results and errors so a console only finishes its own request; results are
+            # broadcast to every tab and phone-call callbacks also arrive asynchronously.
+            request_id = str(payload.get("requestId", "")).strip()[:64]
 
             if action == "run_disruption_graph":
                 source = "asset_health" if payload.get("source") == "asset_health" else "weather"
@@ -430,6 +501,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 if not has_weather_breach and not has_asset_breach:
                     await websocket.send_json({
                         "type": "graph:nominal",
+                        "requestId": request_id,
                         "station": station,
                         "message": "Telemetry parameters are within nominal thresholds. Breach a limit to trigger autonomous recovery agents.",
                     })
@@ -450,12 +522,15 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     save_event(generated_event)
                     await ws_manager.broadcast({
                         "type": "graph:disruption_ready",
+                        "requestId": request_id,
                         "station": station,
                         "event": generated_event,
                     })
                 except Exception:
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "disruption",
+                        "requestId": request_id,
                         "message": "Disruption pipeline encountered an unexpected error. Please retry.",
                     })
 
@@ -465,13 +540,23 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 option_id = record.get("optionId")
                 events = get_all_events()
                 event = next((e for e in events if e["id"] == event_id), None)
+                dispatch_error = {"type": "graph:error", "scope": "dispatch", "requestId": request_id, "eventId": event_id}
                 if not event:
-                    await websocket.send_json({"type": "graph:error", "message": "Event not found"})
+                    await websocket.send_json({**dispatch_error, "message": "Event not found"})
                     continue
                 option = next((o for o in event["recoveryOptions"] if o["id"] == option_id), None)
                 if not option:
-                    await websocket.send_json({"type": "graph:error", "message": "Option not found"})
+                    await websocket.send_json({**dispatch_error, "message": "Option not found"})
                     continue
+                if event_id in _dispatching_events:
+                    # A second approval while the first is still sending would read "not sent yet"
+                    # for every traveler and message real contacts twice.
+                    await websocket.send_json({
+                        **dispatch_error,
+                        "message": f"{event_id} is already being dispatched; wait for it to finish.",
+                    })
+                    continue
+                _dispatching_events.add(event_id)
 
                 existing_sent_map = {
                     n["passengerId"]: bool(n.get("sentOnce")) for n in event.get("notifications", [])
@@ -491,12 +576,21 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     persist_approval_and_notifications(record, dispatched)
                     await ws_manager.broadcast({
                         "type": "dispatch:completed",
+                        "requestId": request_id,
                         "eventId": event_id,
                         "approvalRecord": record,
                         "notifications": dispatched,
                     })
                 except ValueError as exc:
-                    await websocket.send_json({"type": "graph:error", "message": str(exc)})
+                    await websocket.send_json({**dispatch_error, "message": str(exc)})
+                except Exception:
+                    # Previously uncaught: it ended this socket and left the approval screen hanging.
+                    await websocket.send_json({
+                        **dispatch_error,
+                        "message": "Dispatch pipeline encountered an error. Check the delivery log before retrying.",
+                    })
+                finally:
+                    _dispatching_events.discard(event_id)
 
             elif action == "run_voice_rebook_graph":
                 event_id = str(payload.get("eventId", "")).strip()
@@ -504,13 +598,16 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 language = str(payload.get("language", "en-US")).strip()[:16]
                 transcript = str(payload.get("transcript", "")).strip()
                 pnr_hint = str(payload.get("pnr", "")).strip()[:10]
+                # Echoed on the result/error so the console can tell its own request apart from
+                # results broadcast by other tabs or by phone calls completing in the background.
+                voice_error = {"type": "graph:error", "scope": "voice_rebook", "requestId": request_id, "eventId": event_id}
                 if not transcript:
-                    await websocket.send_json({"type": "graph:error", "message": "Voice transcript cannot be empty."})
+                    await websocket.send_json({**voice_error, "message": "Voice transcript cannot be empty."})
                     continue
                 events = get_all_events()
                 event = next((e for e in events if e["id"] == event_id), None)
                 if not event:
-                    await websocket.send_json({"type": "graph:error", "message": "Event not found for voice session."})
+                    await websocket.send_json({**voice_error, "message": "Event not found for voice session."})
                     continue
 
                 async def emit_voice(msg: dict[str, Any]) -> None:
@@ -529,11 +626,14 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     await ws_manager.broadcast({
                         "type": "voice:rebook_completed",
                         "eventId": event_id,
+                        "requestId": request_id,
                         "session": session,
                     })
+                except VoiceRebookError as exc:
+                    await websocket.send_json({**voice_error, "message": str(exc)})
                 except Exception:
                     await websocket.send_json({
-                        "type": "graph:error",
+                        **voice_error,
                         "message": "Voice rebooking pipeline encountered an error. Please retry.",
                     })
 
@@ -545,13 +645,15 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 if not image_data_url.startswith(allowed_prefixes) or len(image_data_url) > 3_500_000:
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "vision",
+                        "requestId": request_id,
                         "message": "Invalid or oversized camera frame. Capture a JPEG/PNG frame under 3 MB.",
                     })
                     continue
                 events = get_all_events()
                 event = next((e for e in events if e["id"] == event_id), None)
                 if not event:
-                    await websocket.send_json({"type": "graph:error", "message": "Event not found for vision scan."})
+                    await websocket.send_json({"type": "graph:error", "scope": "vision", "requestId": request_id, "message": "Event not found for vision scan."})
                     continue
 
                 async def emit_vision(msg: dict[str, Any]) -> None:
@@ -567,12 +669,15 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     save_vision_scan(scan)
                     await ws_manager.broadcast({
                         "type": "vision:scan_completed",
+                        "requestId": request_id,
                         "eventId": event_id,
                         "scan": scan,
                     })
                 except Exception:
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "vision",
+                        "requestId": request_id,
                         "message": "Vision crowd pipeline encountered an error. Please retry.",
                     })
 
@@ -582,7 +687,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 events = get_all_events()
                 event = next((e for e in events if e["id"] == event_id), None)
                 if not event:
-                    await websocket.send_json({"type": "graph:error", "message": "Event not found for work order."})
+                    await websocket.send_json({"type": "graph:error", "scope": "work_order", "requestId": request_id, "message": "Event not found for work order."})
                     continue
 
                 async def emit_wo(msg: dict[str, Any]) -> None:
@@ -597,12 +702,15 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     save_work_order(wo)
                     await ws_manager.broadcast({
                         "type": "work_order:created",
+                        "requestId": request_id,
                         "eventId": event_id,
                         "workOrder": wo,
                     })
                 except Exception:
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "work_order",
+                        "requestId": request_id,
                         "message": "Work-order pipeline encountered an error. Please retry.",
                     })
 
@@ -619,6 +727,8 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 if len(digits_only) < 10 or len(digits_only) > 15:
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "voice_call",
+                        "requestId": request_id,
                         "message": "Enter a valid 10-to-15 digit traveler phone number.",
                     })
                     continue
@@ -626,13 +736,14 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 events = get_all_events()
                 event = next((e for e in events if e["id"] == event_id), None)
                 if not event:
-                    await websocket.send_json({"type": "graph:error", "message": "Event not found for voice call."})
+                    await websocket.send_json({"type": "graph:error", "scope": "voice_call", "requestId": request_id, "message": "Event not found for voice call."})
                     continue
 
                 passengers = event.get("impactedPassengers", [])
+                # A PNR that is not on this manifest must not be attached to another traveler's record.
                 matched_pax = next(
                     (p for p in passengers if pnr_hint and p["pnr"].upper() == pnr_hint.upper()),
-                    passengers[0] if passengers else None,
+                    None if pnr_hint else (passengers[0] if passengers else None),
                 )
                 pax_name = pax_name_hint or (matched_pax["name"] if matched_pax else "Valued Traveler")
                 pnr = pnr_hint or (matched_pax["pnr"] if matched_pax else "PRIORITY")
@@ -650,7 +761,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     alternatives=alternatives,
                 )
 
-                call_id = f"CALL-{int(time.time() * 1000) % 1000000}"
+                call_id = new_session_id("CALL")
                 # VOICE_CALL_PROVIDER=twilio dials a real phone through Twilio; anything else (the
                 # default, "browser") runs the call in the console with browser TTS and speech-to-text.
                 use_twilio_voice = env("VOICE_CALL_PROVIDER").lower() == "twilio"
@@ -734,6 +845,7 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 })
                 await ws_manager.broadcast({
                     "type": "voice_call:started",
+                    "requestId": request_id,
                     "eventId": event_id,
                     "call": updated_call,
                 })
@@ -745,19 +857,21 @@ async def agents_websocket(websocket: WebSocket) -> None:
                 if not call_id or (not passenger_speech and not digits):
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "voice_call",
+                        "requestId": request_id,
                         "message": "Speak or enter the passenger's alternative choice to complete rebooking.",
                     })
                     continue
 
                 call = get_voice_call(call_id)
                 if not call:
-                    await websocket.send_json({"type": "graph:error", "message": "Call record not found."})
+                    await websocket.send_json({"type": "graph:error", "scope": "voice_call", "requestId": request_id, "message": "Call record not found."})
                     continue
 
                 events = get_all_events()
                 event = next((e for e in events if e["id"] == call["eventId"]), None)
                 if not event:
-                    await websocket.send_json({"type": "graph:error", "message": "Parent event not found."})
+                    await websocket.send_json({"type": "graph:error", "scope": "voice_call", "requestId": request_id, "message": "Parent event not found."})
                     continue
 
                 async def emit_call_rebook(msg: dict[str, Any]) -> None:
@@ -771,6 +885,33 @@ async def agents_websocket(websocket: WebSocket) -> None:
                         digits=digits,
                         emit=emit_call_rebook,
                     )
+                    if not result["matched"]:
+                        heard = passenger_speech or f"keypad {digits}"
+                        updated_call = update_voice_call(
+                            call_id=call_id,
+                            call_status="Awaiting Clear Choice",
+                            status_detail=f"Re-prompting: {result['noMatchReason']} (heard: {heard})",
+                            passenger_speech=heard,
+                        )
+                        await ws_manager.broadcast({
+                            "type": "voice_call:updated",
+                            "eventId": call["eventId"],
+                            "call": updated_call,
+                        })
+                        choices = ", ".join(
+                            f"{a['index']} = {a['serviceCode']}" for a in call.get("alternatives", [])
+                        )
+                        await websocket.send_json({
+                            "type": "graph:error",
+                            "scope": "voice_call",
+                            "requestId": request_id,
+                            "eventId": call["eventId"],
+                            "message": (
+                                f"Couldn't confirm a choice from \"{heard}\" ({result['noMatchReason']}). "
+                                f"Nothing was rebooked. Ask the traveler to say or press {choices}."
+                            ),
+                        })
+                        continue
                     updated_call = update_voice_call(
                         call_id=call_id,
                         call_status="Rebooked",
@@ -781,11 +922,11 @@ async def agents_websocket(websocket: WebSocket) -> None:
                         confirmation_speech=result["confirmationSpeech"],
                     )
                     session = {
-                        "id": f"VOX-{int(time.time() * 1000) % 1000000}",
+                        "id": new_session_id(),
                         "eventId": call["eventId"],
                         "channel": "Phone",
                         "language": call["language"],
-                        "detectedLanguage": call["language"],
+                        "detectedLanguage": language_display_name(call["language"]),
                         "pnr": call["pnr"],
                         "passengerName": call["passengerName"],
                         "transcript": f"[{call['phoneNumber']}] {passenger_speech or digits}",
@@ -805,11 +946,14 @@ async def agents_websocket(websocket: WebSocket) -> None:
                     await ws_manager.broadcast({
                         "type": "voice:rebook_completed",
                         "eventId": call["eventId"],
+                        "callRequestId": request_id,
                         "session": session,
                     })
                 except Exception:
                     await websocket.send_json({
                         "type": "graph:error",
+                        "scope": "voice_call",
+                        "requestId": request_id,
                         "message": "Call rebooking pipeline encountered an error. Please retry.",
                     })
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -54,6 +54,11 @@ export const FeedDetectionView: React.FC<FeedDetectionViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [simMode, setSimMode] = useState<FeedSourceType>('weather');
   const [draftParams, setDraftParams] = useState<WeatherTelemetryParams>(stationParams);
+  // The view mounts before the station telemetry is fetched, so the sliders showed the built-in
+  // defaults instead of the live station values; follow the station whenever it changes.
+  useEffect(() => {
+    setDraftParams(stationParams);
+  }, [stationParams]);
 
   const updateParam = <K extends keyof WeatherTelemetryParams>(
     key: K,

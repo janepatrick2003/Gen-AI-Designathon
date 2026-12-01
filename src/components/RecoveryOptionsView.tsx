@@ -28,6 +28,12 @@ export const RecoveryOptionsView: React.FC<RecoveryOptionsViewProps> = ({
           <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
             03. Recovery Options & Trade-Off Evaluation
           </h1>
+          {event.approvalRecord && (
+            <p className="mt-1 text-xs font-medium text-emerald-400">
+              Plan locked: {event.approvalRecord.optionTitle} was approved by {event.approvalRecord.approvedBy} and
+              travelers were notified.
+            </p>
+          )}
           <p className="mt-1 text-sm text-slate-400 max-w-2xl">
             Compare candidate recovery plans synthesized for{' '}
             <span className="font-mono text-sky-300">{event.id}</span>. Evaluate confidence scores, delay exposure, crew legality, and net operating cost before controller sign-off.

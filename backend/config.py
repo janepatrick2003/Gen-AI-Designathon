@@ -57,6 +57,7 @@ def env_list(name: str) -> list[str]:
 _DEMO_CONTACT_VARS = {
     "roster-sim://sms-1": "DEMO_TRAVELER_PHONE",
     "roster-sim://email-3": "DEMO_TRAVELER_EMAIL",
+    "roster-sim://whatsapp-5": "DEMO_TRAVELER_WHATSAPP",
 }
 
 

@@ -126,7 +126,9 @@ export const VisionCrowdView: React.FC<VisionCrowdViewProps> = ({
 
   const handleUploadFrame = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !streamConnected) return;
+    // Reset so choosing the same photo again (e.g. for another zone) fires onChange again.
+    e.target.value = '';
+    if (!file || !streamConnected || isScanning) return;
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -299,6 +301,22 @@ export const VisionCrowdView: React.FC<VisionCrowdViewProps> = ({
                   <h2 className="text-sm font-semibold text-slate-50">
                     Latest Queue & Reroute Assessment · {latestScan.zoneName}
                   </h2>
+                  {/* Which engine produced the numbers: real image analysis vs. the offline
+                      estimate (file-size heuristic) used when the vision model is unreachable. */}
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                      latestScan.analyzerSource === 'Autonomous Vision Engine'
+                        ? 'border-emerald-400/40 text-emerald-400'
+                        : 'border-amber-400/40 text-amber-400'
+                    }`}
+                    title={
+                      latestScan.analyzerSource === 'Autonomous Vision Engine'
+                        ? 'Counted from the image by the AI vision model'
+                        : 'AI vision unavailable: rough estimate from image data, not a real people count'
+                    }
+                  >
+                    {latestScan.analyzerSource === 'Autonomous Vision Engine' ? 'AI vision' : 'Offline estimate'}
+                  </span>
                 </div>
                 <span
                   className={`text-xs font-semibold ${

@@ -1,0 +1,118 @@
+[
+ {
+  "id": "intro",
+  "text": "This is BackOnTrack. | Disruption happens. We keep you moving. | In this walkthrough, we follow one disruption from first detection to every traveler being rebooked and informed."
+ },
+ {
+  "id": "agenda",
+  "text": "We'll cover the four stage recovery workflow, then the specialist agent desks for voice, vision, and maintenance, and finish with how the platform keeps people in control."
+ },
+ {
+  "id": "landing1",
+  "text": "BackOnTrack is one operations console for airline and rail disruption recovery, run by a team of autonomous AI agents."
+ },
+ {
+  "id": "landing2",
+  "text": "Detection, impact analysis, recovery planning, controller approval, and traveler notification, | all in a single, auditable flow."
+ },
+ {
+  "id": "enter",
+  "text": "Let's open the operations console."
+ },
+ {
+  "id": "feed1",
+  "text": "Stage one is the live feed and telemetry simulator. | The agent execution console at the top streams every agent's work as it happens."
+ },
+ {
+  "id": "feed2",
+  "text": "We'll inject a crosswind microburst at Denver. | The preset pushes crosswind, wind shear, and runway visibility past their safety limits."
+ },
+ {
+  "id": "feed3",
+  "text": "Dispatching the pipeline hands the breach to the agents. | Detection, impact assessment, recovery planning, and maintenance triage run on Azure OpenAI, live."
+ },
+ {
+  "id": "feed4",
+  "text": "The pipeline has verified a new disruption and opened it as an incident, with severity, threshold breaches, and affected services summarized."
+ },
+ {
+  "id": "impact1",
+  "text": "Stage two quantifies the impact: | every grounded flight and rerouted train, with projected delay, travelers on board, and tight connections."
+ },
+ {
+  "id": "impact2",
+  "text": "The travelers tab shows each passenger's loyalty tier, connection risk, and preferred channel, | SMS, WhatsApp, email, or push."
+ },
+ {
+  "id": "impact3",
+  "text": "And the crew tab flags duty time exposure, so no recovery plan can break crew legality rules."
+ },
+ {
+  "id": "recovery1",
+  "text": "Stage three. The recovery planner has produced three distinct strategies, compared side by side on cost, delay, connections protected, crew compliance, and cascade risk."
+ },
+ {
+  "id": "recovery2",
+  "text": "Each plan carries a confidence score and a rationale. | We'll take the recommended plan to approval."
+ },
+ {
+  "id": "approval1",
+  "text": "Stage four keeps a human in the loop. | The duty controller confirms the pre dispatch checklist, and signs off with an audit note."
+ },
+ {
+  "id": "approval2",
+  "text": "On approval, the dispatch agent writes a personalized message for every traveler on their preferred channel. | Real contacts are messaged exactly once, | even if the plan is approved twice, from two screens."
+ },
+ {
+  "id": "approval3",
+  "text": "This recording runs on an isolated copy of the platform with simulated travelers only, so no real messages are sent."
+ },
+ {
+  "id": "call1",
+  "text": "BackOnTrack can also follow up by voice. | The call agent reads out three distinct rebooking alternatives, and listens to the traveler's reply."
+ },
+ {
+  "id": "call2",
+  "text": "If the reply is unclear, it doesn't guess. | Nothing is rebooked, and the traveler is simply asked again."
+ },
+ {
+  "id": "call3",
+  "text": "This time the traveler asks for alternative two, the train. | The agent locks that choice, rebooks, and confirms it aloud."
+ },
+ {
+  "id": "voice1",
+  "text": "The agent desks bring recovery into the terminal. | The voice rebooking desk serves travelers at a kiosk or by phone, in seven languages."
+ },
+ {
+  "id": "voice2",
+  "text": "A traveler asks, in Spanish, for the next train. | The agent identifies the booking, rebooks onto a rail service, and replies in Spanish."
+ },
+ {
+  "id": "voice3",
+  "text": "The same request in Hindi gets the same decision, | answered in Hindi."
+ },
+ {
+  "id": "vision1",
+  "text": "The vision queue desk watches terminal cameras. | This machine has no webcam, so it receives a simulated camera feed of a busy gate."
+ },
+ {
+  "id": "vision2",
+  "text": "One click captures a frame. | The vision model counts the queue, estimates density and wait time, and recommends where to divert passengers. | The badge confirms the numbers came from real image analysis."
+ },
+ {
+  "id": "work1",
+  "text": "Finally, work orders. | When asset health breaches a limit, the maintenance agent drafts a ticket with priority, repair window, crew, and a parts kit."
+ },
+ {
+  "id": "work2",
+  "text": "Field teams move it through to completion, and every change is shared live with every console."
+ },
+ {
+  "id": "arch",
+  "text": "Under the hood, LangGraph agent pipelines run on Azure OpenAI behind a FastAPI service, | with decisions made deterministically, and the AI writing the words around them. | A human approves every real message, and each traveler is contacted once."
+ },
+ {
+  "id": "outro",
+  "text": "That's BackOnTrack. | Detect, assess, recover, approve, and notify, | in minutes instead of hours. | Disruption happens. We keep you moving."
+ }
+]

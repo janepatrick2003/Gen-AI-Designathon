@@ -695,10 +695,29 @@ def get_all_events() -> list[dict[str, Any]]:
         return results
 
 
+_last_issued_event_number = 0
+
+
 def get_next_event_id() -> str:
+    """Reserve the next incident id.
+
+    The id used to be derived from the row count, so two simulations running at the same time
+    (two tabs, or a double click) got the same id and the second INSERT OR REPLACE silently
+    overwrote the first incident. Ids are now the highest stored number + 1, and every id handed
+    out is remembered until it is saved, so concurrent pipelines never share one.
+    """
+    global _last_issued_event_number
     with get_conn() as conn:
-        cnt = conn.execute("SELECT COUNT(*) as cnt FROM feed_events").fetchone()["cnt"]
-    return f"EVT-{9040 + cnt + 1}"
+        rows = conn.execute("SELECT id FROM feed_events").fetchall()
+    stored = [int(r["id"].split("-")[-1]) for r in rows if r["id"].split("-")[-1].isdigit()]
+    _last_issued_event_number = max([_last_issued_event_number, 9040, *stored]) + 1
+    return f"EVT-{_last_issued_event_number}"
+
+
+def notification_event_id(notification_id: str) -> str | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT event_id FROM notifications WHERE id = ?", (notification_id,)).fetchone()
+    return row["event_id"] if row else None
 
 
 def update_event_lifecycle(
@@ -1170,8 +1189,19 @@ def seed_initial_db_if_empty() -> None:
     with get_conn() as conn:
         cnt = conn.execute("SELECT COUNT(*) as cnt FROM feed_events").fetchone()["cnt"]
         if cnt > 0:
-            # Promote the placeholder SMS / email travelers to real demo contacts only when
-            # DEMO_TRAVELER_PHONE / DEMO_TRAVELER_EMAIL are configured; real contacts are never
+            # Databases seeded before the WhatsApp channel existed carry Hannah Lindqvist as an
+            # SMS placeholder; move her to the WhatsApp placeholder so DEMO_TRAVELER_WHATSAPP applies.
+            conn.execute(
+                "UPDATE impacted_passengers SET preferred_channel = 'WhatsApp', contact = ? WHERE contact = ?",
+                ("roster-sim://whatsapp-5", "roster-sim://sms-5"),
+            )
+            # The first demo traveler was renamed to Aarav Sharma in the seeded roster but not in the
+            # live-pipeline roster, so the same PNR showed two different names across incidents.
+            # Align older rows (and open call records, which voice confirmations greet by name).
+            conn.execute("UPDATE impacted_passengers SET name = 'Aarav Sharma' WHERE name = 'Elena Rostova'")
+            conn.execute("UPDATE voice_calls SET passenger_name = 'Aarav Sharma' WHERE passenger_name = 'Elena Rostova'")
+            # Promote the placeholder SMS / email / WhatsApp travelers to real demo contacts only when
+            # DEMO_TRAVELER_PHONE / _EMAIL / _WHATSAPP are configured; real contacts are never
             # stored in code.
             for placeholder, real_contact in demo_contact_items():
                 conn.execute(
