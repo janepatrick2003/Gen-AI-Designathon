@@ -18,13 +18,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterConsole }) => {
       {/* Top Header: 3-Zone Brand Contract */}
       <header className="border-b border-[#B9C9E2]/50 bg-[#F7FAFF]/85 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-[1200px] mx-auto h-16 px-6 flex items-center justify-between gap-8">
-          <a
-            href="#top"
-            className="whitespace-nowrap shrink-0 flex items-center"
-            aria-label="BackOnTrack Home"
-          >
-            <BackOnTrackLogo showTagline />
-          </a>
+          <div className="flex items-center gap-3 shrink-0">
+            <a
+              href="#top"
+              className="whitespace-nowrap shrink-0 flex items-center"
+              aria-label="BackOnTrack Home"
+            >
+              <BackOnTrackLogo size="sm" />
+            </a>
+            {/* Shown only where it fits beside the nav, so narrow screens keep their original header */}
+            <span className="hidden min-[900px]:flex items-center">
+              <HexawareBrandMark tone="white" compact />
+            </span>
+          </div>
 
           <nav
             className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300"
