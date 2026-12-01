@@ -19,6 +19,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterConsole }) => {
       <header className="border-b border-[#B9C9E2]/50 bg-[#F7FAFF]/85 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-[1200px] mx-auto h-16 px-6 flex items-center justify-between gap-8">
           <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden min-[900px]:flex items-center">
+              <HexawareBrandMark tone="white" compact />
+            </span>
             <a
               href="#top"
               className="whitespace-nowrap shrink-0 flex items-center"
@@ -26,10 +29,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterConsole }) => {
             >
               <BackOnTrackLogo size="sm" />
             </a>
-            {/* Shown only where it fits beside the nav, so narrow screens keep their original header */}
-            <span className="hidden min-[900px]:flex items-center">
-              <HexawareBrandMark tone="white" compact />
-            </span>
           </div>
 
           <nav
@@ -298,8 +297,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterConsole }) => {
       <footer className="border-t border-[#B9C9E2]/45 bg-[#F7FAFF]/95">
         <div className="max-w-[1200px] mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-3">
-            <BackOnTrackLogo size="sm" />
             <HexawareBrandMark tone="white" compact />
+            <BackOnTrackLogo size="sm" />
           </div>
           <span>{APP_NAME} · {APP_TAGLINE}</span>
           <a href="#top" className="text-[#0A8FAA] hover:text-slate-50 transition-colors font-medium">
